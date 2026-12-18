@@ -1,0 +1,63 @@
+{
+  "policy_id": "AU_BANK_EQUITY_IPO_POLICY_V2026",
+  "capital_base": {
+    "paidup_capital_and_reserves_cr": "19973",
+    "networth_cr": "19626.95",
+    "capital_funds_cr": "21708.57",
+    "as_of_date": "2026-03-31"
+  },
+  "mandatory_checks": {
+    "min_long_term_rating": "BBB-",
+    "required_rating_outlook": "Stable",
+    "rating_scale_order": [
+      "AAA", "AA+", "AA", "AA-",
+      "A+", "A", "A-",
+      "BBB+", "BBB", "BBB-",
+      "BB+", "BB", "BB-",
+      "B+", "B", "B-",
+      "C", "D"
+    ],
+    "min_post_issue_mcap_mainboard_cr": "2000",
+    "min_post_issue_mcap_sme_cr": "50",
+    "min_profit_years_standard": 3,
+    "min_profit_years_tech_led": 2,
+    "min_post_issue_free_float_pct": "10",
+    "max_bank_post_issue_holding_pct": "1",
+    "max_allotment_concentration_cr": "50",
+    "stop_loss_pct": "5"
+  },
+  "exposure_limits": {
+    "regulatory_direct_cme_pct": "20",
+    "regulatory_total_cme_pct": "40",
+    "single_scrip_mainboard_pct": "10",
+    "total_mainboard_pct": "15",
+    "total_sme_pct": "1.5",
+    "single_borrower_pct": "10",
+    "group_borrower_pct": "15",
+    "statutory_paidup_holding_cap_pct": "30"
+  },
+  "governance_gates": {
+    "cme_staleness_max_days": 7,
+    "require_rating_license_clearance": true,
+    "require_policy_attestation": true,
+    "qib_base_oversubscription_x": "25",
+    "qib_sensitivity_multiples": ["25", "50", "75", "100", "150", "200"]
+  },
+  "clause_references": {
+    "CHK_01_RATING": "Investment Policy Sec 3.1 (Credit Rating >= BBB- Stable)",
+    "CHK_02_MCAP": "Investment Policy Sec 3.2 (Post-Issue MCap >= Rs. 2,000 Cr Mainboard / >= Rs. 50 Cr SME)",
+    "CHK_03_PROFITABILITY": "Investment Policy Sec 3.3 (Profitability Preceding 3 Years; Tech-Led 2 Years)",
+    "CHK_04_FREE_FLOAT": "Investment Policy Sec 3.4 (Post-Issue Free Float >= 10%)",
+    "CHK_05_BANK_HOLDING": "Investment Policy Sec 3.5 (Max Post-Issue Bank Holding < 1%)",
+    "CHK_06_CONCENTRATION": "Investment Policy Sec 3.6 (Max Industry/Group Allotment <= Rs. 50 Cr)",
+    "CHK_07_STOP_LOSS": "Investment Policy Sec 3.7 (5% Stop-Loss Trigger from Acquisition Price)",
+    "LIM_REG_CME_20": "RBI Master Direction — Direct Capital Market Exposure <= 20% Paid-up Capital & Reserves",
+    "LIM_REG_CME_40": "RBI Master Direction — Total Capital Market Exposure <= 40% Paid-up Capital & Reserves",
+    "LIM_SINGLE_SCRIP_10": "Investment Policy Sec 4.1 (Single Scrip Exposure <= 10% Networth)",
+    "LIM_MAINBOARD_15": "Investment Policy Sec 4.2 (Total Mainboard Exposure <= 15% Networth)",
+    "LIM_SME_1_5": "Investment Policy Sec 4.3 (Total SME IPO Exposure <= 1.5% Networth)",
+    "LIM_STATUTORY_30": "Banking Regulation Act Sec 19(2) (Max 30% Paid-up Share Capital)",
+    "GATE_CME_STALENESS": "Investment Policy Sec 5.1 (Exposure Snapshot Currency <= 7 Days)",
+    "GATE_POLICY_VERSION": "Investment Policy Sec 1.2 (Verified Policy Hash & Reviewer Attestation)"
+  }
+}

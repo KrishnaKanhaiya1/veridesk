@@ -1,0 +1,32 @@
+# Render Blueprint for VeriDesk DCM Backend
+#
+# Constrained Free-Tier Hosting Trade-Offs (512 MB RAM / Idle Sleep):
+# - Render Free Docker instances have 512 MB RAM and sleep after 15 min of inactivity.
+# - Set ENABLE_LIBREOFFICE_RUNTIME="false" on Render Free so 5-tab Excel generation
+#   (431+ whitelisted formulas, fullCalcOnLoad=True) stays under ~180 MB RAM without OOM.
+# - For full live headless LibreOffice formula recalculation in cloud (ENABLE_LIBREOFFICE_RUNTIME="true"),
+#   deploy the identical backend/Dockerfile on Render Starter/Standard (2 GB+ RAM), Railway,
+#   or Hugging Face Spaces (16 GB free CPU container).
+
+services:
+  - type: web
+    name: veridesk-dcm-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: CORS_ORIGINS
+        value: "https://veridesk-dcm.vercel.app,http://localhost:3000"
+      - key: ENABLE_LIBREOFFICE_RUNTIME
+        value: "false"
+      - key: VERIDESK_ENABLE_LLM_NARRATIVE
+        value: "0"
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false

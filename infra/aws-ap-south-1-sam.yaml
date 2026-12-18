@@ -1,0 +1,179 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  VeriDesk DCM — AUreka Finale AWS ap-south-1 (Mumbai) Serverless Stack.
+  Built strictly within AU Bank / Searce USD 100 sandbox guardrails:
+  ARM64 Lambda + HTTP API Gateway + Private AES256 S3 (7-day TTL) + Secrets Manager
+  + 7-day CloudWatch logs. Zero NAT Gateway, zero EKS, zero OpenSearch, zero GPU/EC2.
+
+Parameters:
+  TargetRegion:
+    Type: String
+    Default: ap-south-1
+    AllowedValues:
+      - ap-south-1
+    Description: Strictly constrained to Mumbai region (ap-south-1) per AU Bank sandbox policy.
+  CorsAllowedOrigins:
+    Type: CommaDelimitedList
+    Default: "https://veridesk-dcm.vercel.app,http://localhost:3000"
+    Description: Comma-separated allowed frontend origins for HTTP API CORS.
+  EnableLibreOfficeRuntime:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Disable headless LibreOffice in lean serverless Lambda mode to stay well within memory/timeout limits.
+  OpenRouterSecretName:
+    Type: String
+    Default: "/veridesk-dcm/openrouter-api-key"
+    Description: SSM Parameter Store / Secrets Manager path for optional PUBLIC-only OpenRouter key.
+  GroqSecretName:
+    Type: String
+    Default: "/veridesk-dcm/groq-api-key"
+    Description: SSM Parameter Store / Secrets Manager path for optional PUBLIC-only Groq key.
+
+Conditions:
+  IsMumbaiRegion: !Equals [!Ref "AWS::Region", "ap-south-1"]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures:
+      - arm64
+    MemorySize: 1024
+    Timeout: 30
+    Tags:
+      Owner: KrishnaKanhaiya
+      Project: VeriDesk-DCM
+      Environment: AUreka-Finale
+      RegionGuardrail: ap-south-1
+
+Resources:
+  VeriDeskHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+      CorsConfiguration:
+        AllowOrigins: !Ref CorsAllowedOrigins
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+        MaxAge: 600
+      Tags:
+        Owner: KrishnaKanhaiya
+        Project: VeriDesk-DCM
+        Environment: AUreka-Finale
+
+  VeriDeskArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsMumbaiRegion
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Suspended
+      LifecycleConfiguration:
+        Rules:
+          - Id: EphemeralExportAndUploadExpiry7Days
+            Status: Enabled
+            ExpirationInDays: 7
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      Tags:
+        - Key: Owner
+          Value: KrishnaKanhaiya
+        - Key: Project
+          Value: VeriDesk-DCM
+        - Key: DataPolicy
+          Value: ZeroRestrictedPersistence
+
+  VeriDeskLLMSecrets:
+    Type: AWS::SecretsManager::Secret
+    Condition: IsMumbaiRegion
+    Properties:
+      Name: veridesk-dcm/public-llm-keys
+      Description: Optional PUBLIC-only narrative LLM keys (EgressGuard forbids non-PUBLIC egress).
+      SecretString: '{"OPENROUTER_API_KEY":"","GROQ_API_KEY":""}'
+      Tags:
+        - Key: Owner
+          Value: KrishnaKanhaiya
+        - Key: Project
+          Value: VeriDesk-DCM
+
+  VeriDeskApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/veridesk-dcm-api
+      RetentionInDays: 7
+      Tags:
+        - Key: Owner
+          Value: KrishnaKanhaiya
+        - Key: Project
+          Value: VeriDesk-DCM
+
+  VeriDeskApiFunction:
+    Type: AWS::Serverless::Function
+    Condition: IsMumbaiRegion
+    DependsOn: VeriDeskApiLogGroup
+    Properties:
+      FunctionName: veridesk-dcm-api
+      Description: VeriDesk DCM Deterministic 28-Digit IPO Engine (ARM64 Lambda, ap-south-1)
+      CodeUri: ../backend/
+      Handler: backend.app.main.lambda_handler
+      ReservedConcurrentExecutions: 10
+      Environment:
+        Variables:
+          CORS_ORIGINS: !Join [",", !Ref CorsAllowedOrigins]
+          ENABLE_LIBREOFFICE_RUNTIME: !Ref EnableLibreOfficeRuntime
+          VERIDESK_ENABLE_LLM_NARRATIVE: "0"
+          ARTIFACTS_S3_BUCKET: !Ref VeriDeskArtifactsBucket
+          OPENROUTER_SSM_PARAM: !Ref OpenRouterSecretName
+          GROQ_SSM_PARAM: !Ref GroqSecretName
+          LLM_SECRET_ARN: !Ref VeriDeskLLMSecrets
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref VeriDeskArtifactsBucket
+        - AWSSecretsManagerGetSecretValuePolicy:
+            SecretArn: !Ref VeriDeskLLMSecrets
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+              Resource:
+                - !Sub "arn:${AWS::Partition}:ssm:ap-south-1:${AWS::AccountId}:parameter/veridesk-dcm/*"
+      Events:
+        ApiProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref VeriDeskHttpApi
+            Path: /{proxy+}
+            Method: ANY
+        ApiRoot:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref VeriDeskHttpApi
+            Path: /
+            Method: ANY
+
+Outputs:
+  ApiEndpointUrl:
+    Description: HTTP API Gateway endpoint URL in ap-south-1
+    Value: !Sub "https://${VeriDeskHttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod"
+  ArtifactsBucketName:
+    Description: Private AES256 S3 bucket (7-day expiry)
+    Value: !Ref VeriDeskArtifactsBucket
+  RegionVerification:
+    Description: Enforced AWS deployment region
+    Value: !Ref AWS::Region

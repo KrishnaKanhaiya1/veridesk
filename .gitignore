@@ -1,0 +1,15 @@
+data_private/
+*.zip
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
+backend/.venv/
+__pycache__/
+frontend/node_modules/
+frontend/.next/
+backend/static/crops_private/
+backend/data/
+backend/data/exports/
+docs/ppt_screenshots/

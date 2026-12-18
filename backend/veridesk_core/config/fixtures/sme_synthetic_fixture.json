@@ -1,0 +1,90 @@
+{
+  "deal_id": "SYNTH_SME_2026_001",
+  "deal_profile": "SME",
+  "issuer_name": "Precision Aero Components SME Limited",
+  "symbol": "PRECAERO",
+  "sector": "Aerospace & Precision Machining (SME)",
+  "listing_exchange": "NSE EMERGE",
+  "issue_dates": {
+    "open": "2026-10-20",
+    "close": "2026-10-22",
+    "allotment": "2026-10-25",
+    "listing": "2026-10-27"
+  },
+  "offer_structure": {
+    "fresh_issue_shares": "3000000",
+    "ofs_shares": "0",
+    "employee_reservation_shares": "0",
+    "market_maker_reservation_pct": "5",
+    "market_maker_shares": "150000",
+    "pre_issue_shares": "8000000",
+    "post_issue_shares": "11000000",
+    "post_issue_mcap_cr": "165.00",
+    "face_value": "10",
+    "lower_price_band": "142",
+    "upper_price_band": "150",
+    "lot_size": "1000",
+    "employee_discount": "0",
+    "is_tech_led": false
+  },
+  "financials_cr": {
+    "FY24": {
+      "revenue": "64.20",
+      "total_income": "65.10",
+      "ebitda": "12.84",
+      "pat": "6.10",
+      "networth": "28.50",
+      "short_term_debt": "8.40",
+      "long_term_debt": "6.20",
+      "cash": "4.10",
+      "ocf": "5.20",
+      "wc_days": "92"
+    },
+    "FY25": {
+      "revenue": "81.50",
+      "total_income": "82.60",
+      "ebitda": "17.12",
+      "pat": "8.85",
+      "networth": "37.35",
+      "short_term_debt": "7.90",
+      "long_term_debt": "5.10",
+      "cash": "6.40",
+      "ocf": "7.90",
+      "wc_days": "86"
+    },
+    "FY26": {
+      "revenue": "102.40",
+      "total_income": "103.80",
+      "ebitda": "22.53",
+      "pat": "12.10",
+      "networth": "49.45",
+      "short_term_debt": "6.50",
+      "long_term_debt": "4.00",
+      "cash": "9.20",
+      "ocf": "10.40",
+      "wc_days": "81"
+    }
+  },
+  "rating": {
+    "agency": "Crisil",
+    "long_term_rating": "BBB",
+    "outlook": "Stable",
+    "short_term_rating": "A3+",
+    "rating_date": "2026-09-10",
+    "facilities_cr": "35.00",
+    "license_cleared": true
+  },
+  "exposure_and_bid": {
+    "proposed_bid_cr": "15.00",
+    "cme_as_of_date": "2026-10-18",
+    "existing_equity_cr": "16.82",
+    "existing_mainboard_pipeline_cr": "2328.84",
+    "existing_sme_exposure_cr": "0.00",
+    "booked_cme_cr": "902.71",
+    "qib_expected_oversubscription_x": "25",
+    "treps_rate_pct": "6.50",
+    "fd_rate_pct": "6.75",
+    "expected_listing_gain_pct": "20.00",
+    "rbi_defaulter_clear": true
+  }
+}

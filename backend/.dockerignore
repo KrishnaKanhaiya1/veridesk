@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data_private/
+crops_private/
+static/crops_private/
+data/
+data/exports/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
