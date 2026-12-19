@@ -42,10 +42,7 @@ export function CitedFactsTab({
   const [selectedSlot, setSelectedSlot] =
     useState<ExtractedFieldRecord | null>(null);
 
-  const slotsList = useMemo(
-    () => Object.values(deal.slots),
-    [deal.slots]
-  );
+  const slotsList = useMemo(() => Object.values(deal.slots), [deal.slots]);
 
   const activeDrawerSlot =
     selectedSlot ??
@@ -101,12 +98,12 @@ export function CitedFactsTab({
     { key: "ALL", label: "All Slots", count: slotsList.length },
     {
       key: "CRITICAL",
-      label: "CRITICAL",
+      label: "Critical",
       count: slotsList.filter((s) => s.is_critical).length,
     },
     {
       key: "NEEDS_REVIEW",
-      label: "CONFLICT / NEEDS_REVIEW",
+      label: "Needs Review",
       count: slotsList.filter(
         (s) =>
           s.state === "CONFLICT" ||
@@ -118,7 +115,7 @@ export function CitedFactsTab({
     },
     {
       key: "NIL_NA",
-      label: "NIL / NOT_APPLICABLE",
+      label: "NIL / N/A",
       count: slotsList.filter(
         (s) => s.state === "NIL" || s.state === "NOT_APPLICABLE"
       ).length,
@@ -140,34 +137,33 @@ export function CitedFactsTab({
   return (
     <div className="space-y-4">
       {/* Confidence Calibration Strip */}
-      <div className="surface-card rounded-xl p-4">
+      <div className="surface-card rounded-2xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[#1D4ED8]" />
+            <h2 className="text-[13.5px] font-bold vd-text flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-indigo-400 stroke-[1.75]" />
               Empirical Confidence Calibration Strip
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Derived from digital parser vs. accounting identity agreement — never LLM self-rated confidence.
+            <p className="text-[11.5px] vd-muted mt-0.5">
+              Derived from parser vs. accounting identity agreement — never LLM self-rated scores.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-num">
-            <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 font-semibold text-[#047857]">
-              HIGH (&ge;0.90): {cal.by_bucket.HIGH}
+          <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-num">
+            <span className="rounded-lg bg-emerald-500/12 border border-emerald-400/30 px-2.5 py-1 font-semibold text-emerald-400">
+              HIGH (&ge;90%): {cal.by_bucket.HIGH}
             </span>
-            <span className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1 font-semibold text-[#B45309]">
-              MEDIUM (0.70–0.89): {cal.by_bucket.MEDIUM}
+            <span className="rounded-lg bg-amber-500/12 border border-amber-400/30 px-2.5 py-1 font-semibold text-amber-400">
+              MEDIUM (70–89%): {cal.by_bucket.MEDIUM}
             </span>
-            <span className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 font-semibold text-[#BE123C]">
-              LOW_REVIEW (&lt;0.70): {cal.by_bucket.LOW_REVIEW}
+            <span className="rounded-lg bg-rose-500/12 border border-rose-400/30 px-2.5 py-1 font-semibold text-rose-400">
+              LOW (&lt;70%): {cal.by_bucket.LOW_REVIEW}
             </span>
           </div>
         </div>
 
-        {/* Stacked Distribution Bar */}
-        <div className="mt-3 h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+        <div className="mt-3 h-2 w-full rounded-full bg-white/[0.08] overflow-hidden flex">
           <div
-            className="bg-emerald-600 h-full transition-all"
+            className="bg-emerald-500 h-full transition-all shadow-[0_0_10px_rgba(16,185,129,0.5)]"
             style={{ width: `${highPct}%` }}
             title={`HIGH: ${cal.by_bucket.HIGH} slots`}
           />
@@ -177,7 +173,7 @@ export function CitedFactsTab({
             title={`MEDIUM: ${cal.by_bucket.MEDIUM} slots`}
           />
           <div
-            className="bg-rose-600 h-full transition-all"
+            className="bg-rose-500 h-full transition-all"
             style={{ width: `${lowPct}%` }}
             title={`LOW_REVIEW: ${cal.by_bucket.LOW_REVIEW} slots`}
           />
@@ -185,20 +181,20 @@ export function CitedFactsTab({
       </div>
 
       {/* Sticky Search & Filter Bar */}
-      <div className="sticky top-2 z-20 surface-card rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 backdrop-blur-md bg-white/95">
+      <div className="sticky top-2 z-20 surface-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[230px] max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 vd-dim" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search slot ID, field name, folio, or source..."
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 outline-none focus:border-[#312E81] focus:bg-white transition-colors"
+            className="w-full rounded-xl vd-input pl-8 pr-3 py-1.5 text-xs"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <Filter className="h-3.5 w-3.5 text-slate-400 mr-1" />
+          <Filter className="h-3.5 w-3.5 vd-dim mr-0.5" />
           {filterChips.map((fc) => {
             const active = activeFilter === fc.key;
             return (
@@ -209,15 +205,15 @@ export function CitedFactsTab({
                 className={cn(
                   "rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all border inline-flex items-center gap-1.5",
                   active
-                    ? "bg-[#0F1429] text-white border-[#0F1429]"
-                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                    ? "bg-indigo-600 text-white border-indigo-400/60"
+                    : "surface-sub vd-text-2 hover:border-indigo-400/40"
                 )}
               >
                 <span>{fc.label}</span>
                 <span
                   className={cn(
-                    "font-num text-[10px] rounded px-1",
-                    active ? "bg-white/20 text-white" : "bg-slate-200/70 text-slate-600"
+                    "font-num text-[10.5px] rounded px-1",
+                    active ? "bg-white/20 text-white" : "bg-black/20 vd-muted"
                   )}
                 >
                   {fc.count}
@@ -229,51 +225,50 @@ export function CitedFactsTab({
       </div>
 
       {/* Extracted Field Records Table */}
-      <div className="surface-card rounded-xl overflow-hidden">
+      <div className="surface-card rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50/90 border-b border-slate-200 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+              <tr className="surface-sub border-b border-[var(--vd-border)] text-[10.5px] font-mono uppercase tracking-wider vd-muted">
                 <th className="py-2.5 px-4">Slot &amp; Field</th>
                 <th className="py-2.5 px-3">State</th>
                 <th className="py-2.5 px-3 text-right">Normalized Value</th>
                 <th className="py-2.5 px-3">Raw Token</th>
                 <th className="py-2.5 px-3">Source &amp; Folio</th>
-                <th className="py-2.5 px-3">Empirical Conf</th>
+                <th className="py-2.5 px-3">Confidence</th>
                 <th className="py-2.5 px-4 text-right">Evidence</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
+            <tbody className="divide-y divide-[var(--vd-border)] text-xs">
               {filteredSlots.map((slot) => {
-                const confNum = toNumber(slot.empirical_conf, 0);
-                const confPct = Math.round(confNum * 100);
+                const confPct = Math.round(toNumber(slot.empirical_conf, 0) * 100);
                 return (
                   <tr
                     key={slot.slot_id}
                     onClick={() => setSelectedSlot(slot)}
                     className={cn(
-                      "cursor-pointer transition-colors hover:bg-[#EFF6FF]/50",
+                      "cursor-pointer transition-colors hover:bg-[var(--vd-surface-hover)]",
                       (slot.state === "CONFLICT" ||
                         slot.state === "NOT_FOUND") &&
-                        "bg-rose-50/35"
+                        "bg-rose-500/[0.06]"
                     )}
                   >
-                    <td className="py-3 px-4 align-middle">
+                    <td className="py-2.5 px-4 align-middle">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-semibold text-slate-900">
+                        <span className="font-semibold vd-text">
                           {slot.field_name}
                         </span>
                         {slot.is_critical && (
-                          <span className="rounded bg-slate-900 px-1 py-0.2 text-[9px] font-mono font-semibold text-white">
+                          <span className="rounded bg-indigo-500/15 border border-indigo-400/30 px-1.5 py-0 text-[9.5px] font-mono font-semibold text-indigo-300">
                             CRIT
                           </span>
                         )}
                       </div>
-                      <p className="text-[10px] font-mono text-slate-500">
+                      <p className="text-[10.5px] font-mono vd-muted">
                         {slot.slot_id} · {slot.period}
                       </p>
                       {slot.caveat && (
-                        <p className="mt-0.5 text-[10px] text-amber-700 flex items-center gap-1">
+                        <p className="mt-0.5 text-[11px] text-amber-400 flex items-center gap-1">
                           <AlertCircle className="h-3 w-3 shrink-0" />
                           <span className="truncate max-w-[260px]">
                             {slot.caveat}
@@ -282,94 +277,94 @@ export function CitedFactsTab({
                       )}
                     </td>
 
-                    <td className="py-3 px-3 align-middle">
+                    <td className="py-2.5 px-3 align-middle">
                       <SlotStateBadge state={slot.state} />
                     </td>
 
-                    <td className="py-3 px-3 align-middle text-right font-num font-semibold text-slate-900 whitespace-nowrap">
+                    <td className="py-2.5 px-3 align-middle text-right font-num font-semibold vd-text whitespace-nowrap text-[12px]">
                       {slot.decimal_value !== null ? (
                         <span>
                           {slot.decimal_value}{" "}
-                          <span className="text-[10px] font-normal text-slate-500">
+                          <span className="text-[11px] font-normal vd-muted">
                             {slot.unit}
                           </span>
                         </span>
                       ) : slot.text_value ? (
-                        <span className="text-slate-700 font-sans text-xs font-medium">
+                        <span className="vd-text-2 font-medium">
                           {slot.text_value}
                         </span>
                       ) : (
-                        <span className="text-slate-400">{slot.state}</span>
+                        <span className="vd-dim">{slot.state}</span>
                       )}
                     </td>
 
-                    <td className="py-3 px-3 align-middle font-num text-[11px] max-w-[180px]">
+                    <td className="py-2.5 px-3 align-middle font-num text-[11.5px] max-w-[180px]">
                       {slot.role_masked ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-400/35 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-300">
                           <Lock className="h-3 w-3" />
                           {slot.raw_text}
                         </span>
                       ) : (
-                        <span className="truncate block text-slate-600">
+                        <span className="truncate block vd-text-2">
                           {slot.raw_text || "—"}
                         </span>
                       )}
                     </td>
 
-                    <td className="py-3 px-3 align-middle">
+                    <td className="py-2.5 px-3 align-middle">
                       <div className="flex items-center gap-1.5">
                         <TierBadge tier={slot.source_tier} />
-                        <span className="text-[11px] text-slate-700 truncate max-w-[165px]">
+                        <span className="text-[11.5px] vd-text-2 truncate max-w-[165px]">
                           {slot.source_file}
                         </span>
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] font-num text-slate-500">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10.5px] font-num vd-muted">
                         {slot.printed_folio !== null && (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.2 border border-slate-200">
+                          <span className="rounded surface-sub px-1.5 py-0">
                             Folio {slot.printed_folio}
                           </span>
                         )}
                         {slot.pdf_page !== null && (
-                          <span className="rounded bg-blue-50 text-[#1D4ED8] px-1.5 py-0.2 border border-blue-200">
+                          <span className="rounded bg-indigo-500/15 text-indigo-300 px-1.5 py-0 border border-indigo-400/25">
                             PDF p.{slot.pdf_page}
                           </span>
                         )}
                       </div>
                     </td>
 
-                    <td className="py-3 px-3 align-middle min-w-[130px]">
+                    <td className="py-2.5 px-3 align-middle min-w-[130px]">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-num text-[11px] font-semibold text-slate-800">
+                        <span className="font-num text-[11.5px] font-semibold vd-text">
                           {confPct}%
                         </span>
                         <ConfidenceBucketBadge bucket={slot.confidence_bucket} />
                       </div>
-                      <div className="mt-1 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div className="mt-1 h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
                         <div
                           className={cn(
                             "h-full rounded-full",
                             slot.confidence_bucket === "HIGH"
-                              ? "bg-emerald-600"
+                              ? "bg-emerald-500"
                               : slot.confidence_bucket === "MEDIUM"
                                 ? "bg-amber-500"
-                                : "bg-rose-600"
+                                : "bg-rose-500"
                           )}
                           style={{ width: `${Math.max(4, confPct)}%` }}
                         />
                       </div>
                     </td>
 
-                    <td className="py-3 px-4 align-middle text-right">
+                    <td className="py-2.5 px-4 align-middle text-right">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedSlot(slot);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:border-blue-300 hover:bg-[#EFF6FF] transition-colors"
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-400/35 bg-indigo-500/12 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:bg-indigo-500/22 transition-colors whitespace-nowrap"
                       >
                         <Eye className="h-3.5 w-3.5" />
-                        <span>Inspect Crop</span>
+                        <span>Inspect</span>
                       </button>
                     </td>
                   </tr>
@@ -380,7 +375,7 @@ export function CitedFactsTab({
                 <tr>
                   <td
                     colSpan={7}
-                    className="py-10 text-center text-xs text-slate-500"
+                    className="py-10 text-center text-xs vd-muted"
                   >
                     No slots match your current filter criteria.
                   </td>
@@ -391,7 +386,7 @@ export function CitedFactsTab({
         </div>
       </div>
 
-      {/* Slide-Over Visual Evidence Verifier */}
+      {/* Dark-Studio Evidence Lightbox */}
       <EvidenceCropDrawer
         slot={activeDrawerSlot}
         onClose={() => {

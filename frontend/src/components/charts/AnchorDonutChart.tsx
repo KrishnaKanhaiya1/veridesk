@@ -2,23 +2,29 @@
 
 import React, { useState, useSyncExternalStore } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { Building2, ChevronDown, ChevronUp, Users } from "lucide-react";
+import { Building2, ChevronDown, ChevronUp, ShieldCheck } from "lucide-react";
 import { formatIndianInt, toNumber } from "@/lib/utils";
-import { AnchorCategoryBreakdown } from "@/types/veridesk";
+import { AnchorCategoryBreakdown, DealState } from "@/types/veridesk";
 
 interface AnchorDonutChartProps {
   anchor: AnchorCategoryBreakdown;
+  deal?: DealState;
+  theme?: "obsidian" | "light";
 }
 
 const SLICE_COLORS: Record<string, string> = {
-  DOMESTIC_MF: "#1D4ED8",
-  LIFE_INSURER: "#5B2C6F",
-  FPI_OR_OTHER: "#0F1429",
+  DOMESTIC_MF: "#10B981",
+  LIFE_INSURER: "#06B6D4",
+  FPI_OR_OTHER: "#6366F1",
 };
 
 const emptySubscribe = () => () => {};
 
-export function AnchorDonutChart({ anchor }: AnchorDonutChartProps) {
+export function AnchorDonutChart({
+  anchor,
+  deal,
+  theme = "obsidian",
+}: AnchorDonutChartProps) {
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -27,28 +33,139 @@ export function AnchorDonutChart({ anchor }: AnchorDonutChartProps) {
   const [showAllRows, setShowAllRows] = useState(false);
 
   if (!anchor.present) {
+    const isSme = deal?.deal_profile === "SME";
+    const mmShares = toNumber(deal?.slots.market_maker_shares?.decimal_value, 0);
+    const upperBand = toNumber(deal?.slots.upper_price_band?.decimal_value, 0);
+    const grossCr = toNumber(deal?.metrics.gross_issue_size_cr?.result_decimal, 0);
+    const mmCr =
+      toNumber(deal?.metrics.market_maker_cr?.result_decimal, 0) ||
+      (mmShares > 0 && upperBand > 0 ? (mmShares * upperBand) / 1e7 : 0);
+    const mmPct = grossCr > 0 && mmCr > 0 ? (mmCr / grossCr) * 100 : 0;
+    const netPublicCr = Math.max(0, grossCr - mmCr);
+    const netPublicPct = grossCr > 0 ? 100 - mmPct : 0;
+
+    const smePie =
+      mmCr > 0
+        ? [
+            { name: "Market Maker", value: mmPct, color: "#10B981" },
+            { name: "Net Public Issue", value: netPublicPct, color: "#6366F1" },
+          ]
+        : [{ name: "Net Public Issue", value: 100, color: "#6366F1" }];
+
     return (
-      <div className="surface-card rounded-xl p-5 flex flex-col justify-between">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-slate-400" />
-            Anchor Book Allocation Breakdown
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            No Anchor Intimation Letter attached for this issue structure.
-          </p>
+      <div className="surface-card rounded-2xl p-5 flex flex-col justify-between gap-4 h-full">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-[13.5px] font-bold vd-text flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-emerald-400" />
+              {isSme
+                ? `SME Market-Maker Allocation (${mmPct.toFixed(1)}% · ₹${mmCr.toFixed(2)} Cr)`
+                : "Issue Reservation Profile"}
+            </h3>
+            <p className="text-[11.5px] vd-muted mt-0.5">
+              {isSme
+                ? "Statutory market-maker portion applied cleanly before QIB/NII/Retail split."
+                : "No Anchor Intimation Letter attached for this issue structure."}
+            </p>
+          </div>
+          <span className="rounded-lg bg-emerald-500/12 border border-emerald-400/30 px-2 py-0.5 text-[11px] font-num font-semibold text-emerald-400 shrink-0">
+            {isSme ? "SME Reg" : "Non-Anchor"}
+          </span>
         </div>
-        <div className="my-6 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center space-y-1.5">
-          <Users className="mx-auto h-7 w-7 text-slate-400 stroke-[1.5]" />
-          <p className="text-xs font-semibold text-slate-700">
-            Anchor Portion Not Applicable / Not Ingested
-          </p>
-          <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
-            SME / Custom issues without an anchor tranche automatically adapt to standard QIB + Market Maker reservation rules.
-          </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+          <div className="sm:col-span-5 h-[165px] relative min-w-0">
+            {mounted ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={smePie}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={48}
+                    outerRadius={72}
+                    paddingAngle={2}
+                    stroke={theme === "light" ? "#FFFFFF" : "#0D1322"}
+                    strokeWidth={2}
+                    isAnimationActive={false}
+                  >
+                    {smePie.map((entry) => (
+                      <Cell key={entry.name} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#0B1120",
+                      borderColor: "rgba(255,255,255,0.14)",
+                      borderRadius: "10px",
+                      color: "#F8FAFC",
+                      fontSize: "12px",
+                    }}
+                    formatter={(value) => [`${Number(value).toFixed(2)}%`, "Share"]}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full w-full rounded-full surface-sub animate-pulse" />
+            )}
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-[10px] font-mono uppercase vd-muted">
+                Gross
+              </span>
+              <span className="text-[13px] font-num font-bold vd-text">
+                ₹{grossCr.toFixed(2)} Cr
+              </span>
+            </div>
+          </div>
+
+          <div className="sm:col-span-7 space-y-2">
+            <div className="rounded-xl surface-sub p-3 flex items-center justify-between">
+              <div>
+                <p className="text-[12px] font-semibold vd-text flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[3px] bg-emerald-500" />
+                  Market Maker Portion
+                </p>
+                <p className="text-[11px] font-num vd-muted">
+                  {mmShares > 0 ? `${formatIndianInt(mmShares)} shares` : "N/A"}
+                </p>
+              </div>
+              <div className="text-right font-num">
+                <p className="text-[12.5px] font-bold text-emerald-400">
+                  ₹{mmCr.toFixed(2)} Cr
+                </p>
+                <p className="text-[11px] vd-muted">{mmPct.toFixed(2)}%</p>
+              </div>
+            </div>
+
+            <div className="rounded-xl surface-sub p-3 flex items-center justify-between">
+              <div>
+                <p className="text-[12px] font-semibold vd-text flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[3px] bg-indigo-500" />
+                  Net Public Issue
+                </p>
+                <p className="text-[11px] font-num vd-muted">
+                  {deal?.issue_route?.replace(/^REG_(\d+)_(\d+)$/, "SEBI Reg $1($2)") || "QIB / NII / Retail"}
+                </p>
+              </div>
+              <div className="text-right font-num">
+                <p className="text-[12.5px] font-bold text-indigo-400">
+                  ₹{netPublicCr.toFixed(2)} Cr
+                </p>
+                <p className="text-[11px] vd-muted">{netPublicPct.toFixed(2)}%</p>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] font-mono text-slate-600">
-          Anchor Rows: 0 · Status: NOT_APPLICABLE
+
+        <div className="rounded-xl bg-emerald-500/[0.08] border border-emerald-400/25 px-3 py-2 text-[11px] text-emerald-300 flex items-center gap-2">
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            Anchor book state cleanly marked{" "}
+            <code className="font-mono text-[10.5px] bg-black/25 px-1 rounded">
+              NOT_APPLICABLE
+            </code>{" "}
+            — zero null errors propagated to DecimalDAG.
+          </span>
         </div>
       </div>
     );
@@ -68,26 +185,26 @@ export function AnchorDonutChart({ anchor }: AnchorDonutChartProps) {
   const top10 = toNumber(anchor.top10_pct, 0);
 
   return (
-    <div className="surface-card rounded-xl p-5 flex flex-col justify-between gap-4">
+    <div className="surface-card rounded-2xl p-5 flex flex-col justify-between gap-3.5 h-full">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-[#5B2C6F]" />
+          <h3 className="text-[13.5px] font-bold vd-text flex items-center gap-2">
+            <Building2 className="h-4 w-4 text-emerald-400" />
             Anchor Book Allocation ({anchor.total_rows} Rows)
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5 font-num">
+          <p className="text-[11.5px] vd-muted mt-0.5 font-num">
             {formatIndianInt(anchor.total_shares)} sh @ ₹{anchor.allocation_price}{" "}
             = ₹{toNumber(anchor.total_amount_cr, 0).toFixed(2)} Cr
           </p>
         </div>
-        <span className="rounded-md bg-[#EFF6FF] border border-blue-200 px-2 py-0.5 text-[11px] font-num font-semibold text-[#1D4ED8]">
-          Domestic Inst: {anchor.domestic_institutional_pct}%
+        <span className="rounded-lg bg-emerald-500/12 border border-emerald-400/30 px-2 py-0.5 text-[11px] font-num font-semibold text-emerald-400">
+          Domestic: {anchor.domestic_institutional_pct}%
         </span>
       </div>
 
       {/* Donut + Category Breakdown */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-        <div className="sm:col-span-4 h-[180px] relative min-w-0">
+        <div className="sm:col-span-5 h-[176px] relative min-w-0">
           {mounted ? (
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -95,11 +212,12 @@ export function AnchorDonutChart({ anchor }: AnchorDonutChartProps) {
                   data={pieData}
                   dataKey="value"
                   nameKey="name"
-                  innerRadius={52}
-                  outerRadius={78}
-                  paddingAngle={2}
-                  stroke="#FFFFFF"
+                  innerRadius={50}
+                  outerRadius={76}
+                  paddingAngle={2.5}
+                  stroke={theme === "light" ? "#FFFFFF" : "#0D1322"}
                   strokeWidth={2}
+                  isAnimationActive={false}
                 >
                   {pieData.map((entry) => (
                     <Cell
@@ -110,54 +228,54 @@ export function AnchorDonutChart({ anchor }: AnchorDonutChartProps) {
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#0F1429",
-                    borderColor: "rgba(255,255,255,0.12)",
+                    backgroundColor: "#0B1120",
+                    borderColor: "rgba(255,255,255,0.14)",
                     borderRadius: "10px",
-                    color: "#FFFFFF",
-                    fontSize: "11px",
-                    fontFamily: "var(--font-jetbrains), monospace",
+                    color: "#F8FAFC",
+                    fontSize: "12px",
                   }}
+                  itemStyle={{ color: "#E2E8F0" }}
                   formatter={(value) => [`${Number(value).toFixed(2)}%`, "Share"]}
                 />
               </PieChart>
             </ResponsiveContainer>
           ) : (
-            <div className="h-full w-full rounded-full bg-slate-50 animate-pulse" />
+            <div className="h-full w-full rounded-full surface-sub animate-pulse" />
           )}
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-[10px] font-mono uppercase text-slate-400">
-              Anchor Book
+            <span className="text-[10px] font-mono uppercase vd-muted">
+              Anchor
             </span>
-            <span className="text-sm font-num font-bold text-slate-900">
+            <span className="text-[13px] font-num font-bold vd-text">
               ₹{toNumber(anchor.total_amount_cr, 0).toFixed(2)} Cr
             </span>
           </div>
         </div>
 
-        <div className="sm:col-span-8 space-y-2">
+        <div className="sm:col-span-7 space-y-2">
           {pieData.map((cat) => (
             <div
               key={cat.category}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 flex items-center justify-between gap-2"
+              className="rounded-xl surface-sub px-3 py-2 flex items-center justify-between gap-2"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span
-                  className="h-2.5 w-2.5 rounded-xs shrink-0"
+                  className="h-2.5 w-2.5 rounded-[3px] shrink-0"
                   style={{
                     backgroundColor: SLICE_COLORS[cat.category] || "#64748B",
                   }}
                 />
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900 truncate">
+                  <p className="text-[12px] font-semibold vd-text truncate">
                     {cat.name}
                   </p>
-                  <p className="text-[10px] font-num text-slate-500 whitespace-nowrap truncate">
-                    {cat.houses} houses · {cat.schemes_or_rows} schemes · ₹
+                  <p className="text-[10.5px] font-num vd-muted truncate">
+                    {cat.houses} houses · {cat.schemes_or_rows} sch · ₹
                     {cat.amount_cr} Cr
                   </p>
                 </div>
               </div>
-              <span className="font-num text-xs font-bold text-slate-900 shrink-0">
+              <span className="font-num text-[12.5px] font-bold vd-text shrink-0">
                 {cat.value.toFixed(2)}%
               </span>
             </div>
@@ -166,36 +284,32 @@ export function AnchorDonutChart({ anchor }: AnchorDonutChartProps) {
       </div>
 
       {/* Top 5 & Top 10 Concentration Bars */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-        <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="rounded-xl surface-sub p-2.5">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-slate-700">
-              Top 5 Anchor Concentration
-            </span>
-            <span className="font-num font-bold text-[#1D4ED8]">
+            <span className="font-semibold vd-text-2">Top 5 Concentration</span>
+            <span className="font-num font-bold text-emerald-400">
               {top5.toFixed(2)}%
             </span>
           </div>
-          <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+          <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#1D4ED8]"
+              className="h-full rounded-full bg-emerald-400"
               style={{ width: `${Math.min(100, top5)}%` }}
             />
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+        <div className="rounded-xl surface-sub p-2.5">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-slate-700">
-              Top 10 Anchor Concentration
-            </span>
-            <span className="font-num font-bold text-[#5B2C6F]">
+            <span className="font-semibold vd-text-2">Top 10 Concentration</span>
+            <span className="font-num font-bold text-cyan-400">
               {top10.toFixed(2)}%
             </span>
           </div>
-          <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+          <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#5B2C6F]"
+              className="h-full rounded-full bg-cyan-400"
               style={{ width: `${Math.min(100, top10)}%` }}
             />
           </div>
@@ -203,15 +317,15 @@ export function AnchorDonutChart({ anchor }: AnchorDonutChartProps) {
       </div>
 
       {/* Expandable 43-Row Anchor Schedule */}
-      <div className="border-t border-slate-100 pt-2">
+      <div className="border-t border-[var(--vd-border)] pt-2">
         <button
           type="button"
           onClick={() => setShowAllRows((v) => !v)}
-          className="w-full flex items-center justify-between text-[11px] font-semibold text-[#312E81] hover:text-[#5B2C6F] py-1"
+          className="w-full flex items-center justify-between text-[11.5px] font-semibold text-indigo-400 hover:text-indigo-300 py-0.5 transition-colors"
         >
           <span>
             {showAllRows
-              ? "Hide 43-Row Anchor Intimation Schedule"
+              ? `Hide ${anchor.rows.length}-Row Anchor Schedule`
               : `Inspect All ${anchor.rows.length} Verified Anchor Allocations`}
           </span>
           {showAllRows ? (
@@ -221,33 +335,33 @@ export function AnchorDonutChart({ anchor }: AnchorDonutChartProps) {
           )}
         </button>
         {showAllRows && (
-          <div className="mt-2 max-h-52 overflow-y-auto rounded-lg border border-slate-200">
+          <div className="mt-2 max-h-52 overflow-y-auto rounded-xl border border-[var(--vd-border)]">
             <table className="w-full text-left border-collapse text-[11px]">
-              <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[9px] font-mono uppercase text-slate-500">
+              <thead className="sticky top-0 bg-[#0B1120] border-b border-[var(--vd-border)] text-[10px] font-mono uppercase vd-muted">
                 <tr>
                   <th className="py-1.5 px-2.5">#</th>
                   <th className="py-1.5 px-2.5">Investor / Scheme</th>
-                  <th className="py-1.5 px-2.5">Category</th>
+                  <th className="py-1.5 px-2.5">Cat</th>
                   <th className="py-1.5 px-2.5 text-right">Shares</th>
                   <th className="py-1.5 px-2.5 text-right">%</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[var(--vd-border)]">
                 {anchor.rows.map((r) => (
-                  <tr key={r.serial_no}>
-                    <td className="py-1.5 px-2.5 font-num text-slate-400">
+                  <tr key={r.serial_no} className="hover:bg-[var(--vd-surface-hover)]">
+                    <td className="py-1.5 px-2.5 font-num vd-dim">
                       {r.serial_no}
                     </td>
-                    <td className="py-1.5 px-2.5 font-medium text-slate-800">
+                    <td className="py-1.5 px-2.5 font-medium vd-text">
                       {r.investor_name}
                     </td>
-                    <td className="py-1.5 px-2.5 font-mono text-[10px] text-slate-500">
+                    <td className="py-1.5 px-2.5 font-mono text-[10px] vd-muted">
                       {r.category}
                     </td>
-                    <td className="py-1.5 px-2.5 text-right font-num">
+                    <td className="py-1.5 px-2.5 text-right font-num vd-text-2">
                       {formatIndianInt(r.shares_allocated)}
                     </td>
-                    <td className="py-1.5 px-2.5 text-right font-num font-semibold">
+                    <td className="py-1.5 px-2.5 text-right font-num font-semibold vd-text">
                       {toNumber(r.pct_anchor_portion, 0).toFixed(2)}%
                     </td>
                   </tr>

@@ -7,18 +7,16 @@ import {
   AlertOctagon,
   Compass,
   Lock,
+  Moon,
   Plus,
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Sun,
   UserCheck,
 } from "lucide-react";
 import { AnimatedNumber } from "@/components/common/AnimatedNumber";
-import {
-  cn,
-  getConclusionGateLabel,
-  toNumber,
-} from "@/lib/utils";
+import { cn, getConclusionGateLabel, toNumber } from "@/lib/utils";
 import { DealState, DemoProfile, TabKey, UserRole } from "@/types/veridesk";
 
 interface CommandHeaderProps {
@@ -26,11 +24,13 @@ interface CommandHeaderProps {
   activeProfile: DemoProfile | "custom";
   activeRole: UserRole;
   activeTab: TabKey;
+  theme: "obsidian" | "light";
   loading: boolean;
   onSelectProfile: (profile: DemoProfile) => void;
   onOpenUpload: () => void;
   onChangeRole: (role: UserRole) => void;
   onSelectTab: (tab: TabKey) => void;
+  onToggleTheme: () => void;
   onOpenTour: () => void;
   tourOpen: boolean;
 }
@@ -38,11 +38,10 @@ interface CommandHeaderProps {
 const PROFILE_OPTIONS: Array<{
   id: DemoProfile;
   label: string;
-  tag?: string;
 }> = [
-  { id: "tonbo_mainboard", label: "Tonbo Imaging", tag: "Mainboard" },
-  { id: "synthetic_sme", label: "Precision Aero (Synthetic SME)" },
-  { id: "adversarial_hard_block", label: "Adversarial", tag: "HARD_BLOCK" },
+  { id: "tonbo_mainboard", label: "Tonbo Mainboard" },
+  { id: "synthetic_sme", label: "Precision Aero · SME" },
+  { id: "adversarial_hard_block", label: "Adversarial" },
 ];
 
 const ROLE_OPTIONS: Array<{
@@ -50,9 +49,9 @@ const ROLE_OPTIONS: Array<{
   label: string;
   hint: string;
 }> = [
-  { id: "IC_APPROVER", label: "IC_APPROVER", hint: "Full Access + Approval" },
-  { id: "ANALYST", label: "ANALYST", hint: "T4 Capital Masked" },
-  { id: "AUDITOR", label: "AUDITOR", hint: "Read-Only + Hash Verify" },
+  { id: "IC_APPROVER", label: "IC", hint: "IC_APPROVER · Full Access + Sign-Off" },
+  { id: "ANALYST", label: "Analyst", hint: "ANALYST · T4 Capital Base Masked" },
+  { id: "AUDITOR", label: "Auditor", hint: "AUDITOR · Read-Only + Hash Verify" },
 ];
 
 const TABS: Array<{ id: TabKey; label: string; step: string }> = [
@@ -68,11 +67,13 @@ export function CommandHeader({
   activeProfile,
   activeRole,
   activeTab,
+  theme,
   loading,
   onSelectProfile,
   onOpenUpload,
   onChangeRole,
   onSelectTab,
+  onToggleTheme,
   onOpenTour,
   tourOpen,
 }: CommandHeaderProps) {
@@ -111,8 +112,8 @@ export function CommandHeader({
     : 0;
   const isBreached = headroomCr < 0 || limitCheck?.status === "FAIL";
 
+  const formulaCount = deal.excel_formula_count ?? 0;
   const cal = deal.confidence_calibration_summary;
-  const avgConfPct = toNumber(cal.avg_empirical_conf, 0) * 100;
   const totalMs =
     typeof deal.stage_timings_ms?.total_ms === "number"
       ? deal.stage_timings_ms.total_ms
@@ -121,35 +122,48 @@ export function CommandHeader({
     (c) => c.is_blocking || c.resolution_status === "OPEN"
   ).length;
 
+  const issueStructureTag =
+    deal.slots.fresh_issue_shares?.state === "NIL"
+      ? "100% OFS"
+      : deal.deal_profile === "SME"
+        ? "100% FRESH"
+        : "MIXED ISSUE";
+  const rawRoute = deal.issue_route || "REG_6_1";
+  const routeTag = rawRoute.replace(/^REG_(\d+)_(\d+)$/, "REG $1($2)");
+
   return (
-    <header className="hero-grid-bg text-white border-b border-white/10">
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 pt-3.5 pb-5">
-        {/* Top Row: Brand, Deal Switcher, Role Switcher, Gate Pill, 90s Tour */}
-        <div className="flex flex-wrap min-[1420px]:flex-nowrap items-center justify-between gap-2 pb-3.5 border-b border-white/10">
+    <header
+      className="hero-grid-bg text-white border-b border-white/[0.08]"
+      data-command-header="true"
+    >
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 pt-3 pb-3.5">
+        {/* Strictly Single-Row Top Bar (>= 1366px) */}
+        <div
+          data-header-top-row="true"
+          className="flex flex-nowrap items-center justify-between gap-2.5 pb-3 border-b border-white/[0.08] overflow-x-auto no-scrollbar"
+        >
+          {/* Left: Wordmark */}
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#5B2C6F] to-[#312E81] border border-white/20 shadow-inner shrink-0">
-              <ShieldCheck className="h-4.5 w-4.5 text-white stroke-[1.75]" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/90 to-violet-600/90 border border-white/20 shadow-[0_0_20px_rgba(99,102,241,0.35)] shrink-0">
+              <ShieldCheck className="h-4 w-4 text-white stroke-[1.75]" />
             </div>
-            <div>
+            <div className="leading-tight">
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-bold tracking-tight text-white whitespace-nowrap">
+                <span className="text-[13.5px] font-bold tracking-tight text-white whitespace-nowrap">
                   VeriDesk DCM
                 </span>
-                <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[9.5px] font-mono font-medium text-indigo-200 border border-white/10 whitespace-nowrap">
-                  AU SFB · PS2 TERMINAL
+                <span className="hidden 2xl:inline-block rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] font-mono font-medium text-indigo-200 border border-white/[0.1] whitespace-nowrap">
+                  PS2
                 </span>
               </div>
-              <p className="text-[10px] text-slate-300/80 whitespace-nowrap hidden 2xl:block">
-                Institutional IPO Working &amp; IC Note Governance Engine
-              </p>
-              <p className="text-[10px] text-slate-300/80 whitespace-nowrap 2xl:hidden">
-                IPO Working &amp; IC Note Engine
+              <p className="hidden min-[1440px]:block text-[10.5px] text-slate-400 whitespace-nowrap">
+                Institutional IPO Workbench
               </p>
             </div>
           </div>
 
-          {/* Demo Profile Switcher + Upload */}
-          <div className="flex flex-wrap min-[1420px]:flex-nowrap items-center gap-1 rounded-xl bg-white/[0.06] p-1 border border-white/10">
+          {/* Center: Deal Switcher Segmented Control */}
+          <div className="flex flex-nowrap items-center gap-1 rounded-xl bg-white/[0.05] p-1 border border-white/[0.08] shrink-0">
             {PROFILE_OPTIONS.map((p) => {
               const selected = activeProfile === p.id;
               return (
@@ -159,32 +173,37 @@ export function CommandHeader({
                   disabled={loading}
                   onClick={() => onSelectProfile(p.id)}
                   className={cn(
-                    "relative rounded-lg px-2 py-1 text-[10.5px] font-medium transition-colors flex items-center gap-1 whitespace-nowrap",
+                    "relative rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap",
                     selected
                       ? "text-white"
-                      : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
+                      : "text-slate-300 hover:text-white hover:bg-white/[0.04]"
                   )}
                 >
                   {selected && (
                     <motion.span
                       layoutId="activeProfilePill"
                       transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                      className="absolute inset-0 rounded-lg bg-gradient-to-r from-[#5B2C6F] to-[#312E81] border border-white/20 shadow-sm"
+                      className={cn(
+                        "absolute inset-0 rounded-lg border border-white/20 shadow-sm",
+                        p.id === "adversarial_hard_block"
+                          ? "bg-gradient-to-r from-rose-600/90 to-rose-800/90"
+                          : p.id === "synthetic_sme"
+                            ? "bg-gradient-to-r from-emerald-600/90 to-teal-700/90"
+                            : "bg-gradient-to-r from-indigo-600/90 to-violet-700/90"
+                      )}
                     />
                   )}
+                  <span
+                    className={cn(
+                      "relative z-10 h-1.5 w-1.5 rounded-full shrink-0",
+                      p.id === "adversarial_hard_block"
+                        ? "bg-rose-400"
+                        : p.id === "synthetic_sme"
+                          ? "bg-emerald-400"
+                          : "bg-indigo-300"
+                    )}
+                  />
                   <span className="relative z-10">{p.label}</span>
-                  {p.tag && (
-                    <span
-                      className={cn(
-                        "relative z-10 rounded px-1 py-0.5 text-[8.5px] font-mono uppercase",
-                        p.id === "adversarial_hard_block"
-                          ? "bg-rose-500/25 text-rose-200"
-                          : "bg-white/10 text-indigo-100"
-                      )}
-                    >
-                      {p.tag}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -192,23 +211,22 @@ export function CommandHeader({
               type="button"
               onClick={onOpenUpload}
               className={cn(
-                "rounded-lg px-2 py-1 text-[10.5px] font-medium transition-colors flex items-center gap-1 border whitespace-nowrap",
+                "rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors flex items-center gap-1 border whitespace-nowrap",
                 activeProfile === "custom"
-                  ? "bg-white text-[#0F1429] border-white"
-                  : "border-white/15 bg-white/[0.04] text-indigo-100 hover:bg-white/10"
+                  ? "bg-white text-[#070B14] border-white"
+                  : "border-white/[0.12] bg-white/[0.03] text-indigo-200 hover:bg-white/[0.08]"
               )}
             >
               <Plus className="h-3 w-3 stroke-[1.75]" />
-              <span>Upload Deal Pack</span>
+              <span>Upload</span>
             </button>
           </div>
 
-          {/* Right Controls: Role Switcher, Conclusion Gate, 90s Walkthrough */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Role Switcher */}
+          {/* Right: RBAC Segmented Pill, Gate Pill, 90s Tour, Theme Toggle */}
+          <div className="flex flex-nowrap items-center gap-2 shrink-0">
             <div
-              className="flex items-center rounded-lg bg-white/[0.06] p-0.5 border border-white/10"
-              title="Switch RBAC view to inspect live confidentiality masking"
+              className="flex flex-nowrap items-center rounded-lg bg-white/[0.05] p-0.5 border border-white/[0.08]"
+              title="Switch RBAC role to verify live T4 capital base masking"
             >
               {ROLE_OPTIONS.map((r) => {
                 const isRole = activeRole === r.id;
@@ -220,9 +238,9 @@ export function CommandHeader({
                     onClick={() => onChangeRole(r.id)}
                     title={r.hint}
                     className={cn(
-                      "relative rounded-md px-1.5 py-1 text-[10px] font-mono font-semibold transition-colors whitespace-nowrap",
+                      "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap",
                       isRole
-                        ? "bg-white text-[#0F1429] shadow-sm"
+                        ? "bg-white text-[#070B14] shadow-sm"
                         : "text-slate-300 hover:text-white"
                     )}
                   >
@@ -232,16 +250,16 @@ export function CommandHeader({
               })}
             </div>
 
-            {/* Conclusion Gate Pill */}
+            {/* Live Conclusion Gate Pill */}
             <div
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10.5px] font-mono font-semibold whitespace-nowrap",
+                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-num font-bold whitespace-nowrap tracking-wide",
                 gate.tone === "crimson" &&
-                  "bg-rose-950/70 border-rose-400/50 text-rose-100",
+                  "bg-rose-500/15 border-rose-400/45 text-rose-200 shadow-[0_0_16px_rgba(244,63,94,0.25)]",
                 gate.tone === "amber" &&
-                  "bg-amber-950/60 border-amber-400/50 text-amber-100",
+                  "bg-amber-500/15 border-amber-400/40 text-amber-200",
                 gate.tone === "emerald" &&
-                  "bg-emerald-950/60 border-emerald-400/50 text-emerald-100"
+                  "bg-emerald-500/15 border-emerald-400/40 text-emerald-200"
               )}
             >
               <span className="relative flex h-2 w-2">
@@ -265,123 +283,128 @@ export function CommandHeader({
               {gate.label}
             </div>
 
-            {/* 90s Judge Walkthrough Trigger */}
+            {/* 90s Judge Tour */}
             <button
               type="button"
               onClick={onOpenTour}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-all border shadow-sm whitespace-nowrap",
+                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition-all border whitespace-nowrap",
                 tourOpen
-                  ? "bg-amber-400 text-[#0F1429] border-amber-300"
-                  : "bg-gradient-to-r from-[#5B2C6F] to-[#4338CA] text-white border-white/25 hover:brightness-110"
+                  ? "bg-indigo-500 text-white border-indigo-300/70 shadow-[0_0_16px_rgba(99,102,241,0.45)]"
+                  : "bg-white/[0.06] text-indigo-100 border-white/[0.12] hover:bg-white/[0.12]"
               )}
             >
               <Compass className="h-3.5 w-3.5 stroke-[1.75]" />
-              <span>90s Judge Walkthrough</span>
+              <span>90s Tour</span>
+            </button>
+
+            {/* Theme Toggle */}
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              title={
+                theme === "obsidian"
+                  ? "Switch to Executive Light mode"
+                  : "Switch to Kinetic Obsidian mode"
+              }
+              aria-label="Toggle color theme"
+              className="inline-flex h-7.5 w-7.5 items-center justify-center rounded-lg border border-white/[0.12] bg-white/[0.05] text-slate-200 hover:bg-white/[0.12] hover:text-white transition-colors shrink-0"
+            >
+              {theme === "obsidian" ? (
+                <Sun className="h-3.5 w-3.5 stroke-[1.75]" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 stroke-[1.75]" />
+              )}
             </button>
           </div>
         </div>
 
-        {/* Deal Identity & Status Strip */}
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
-          <div>
+        {/* Hero Sub-Strip: Deal Title + Single Clean Spec Pill */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded bg-indigo-500/20 border border-indigo-400/30 px-2 py-0.5 text-[11px] font-mono font-semibold text-indigo-100">
-                {symbol}
-              </span>
-              <span className="rounded bg-white/10 px-2 py-0.5 text-[11px] font-mono text-slate-200">
-                {deal.deal_profile}
-              </span>
-              <span className="rounded bg-white/10 px-2 py-0.5 text-[11px] font-mono text-slate-200">
-                {deal.deal_id} · v{deal.calc_version}
+              <h1 className="text-lg sm:text-[21px] font-bold tracking-tight text-white truncate">
+                {issuerName}
+              </h1>
+              <span className="rounded-md bg-white/[0.07] border border-white/[0.1] px-2 py-0.5 text-[11px] font-num font-medium text-indigo-200 whitespace-nowrap">
+                {symbol} · v{deal.calc_version} · {deal.deal_profile} ·{" "}
+                {routeTag} · {issueStructureTag}
               </span>
               {deal.role_context.capital_base.masked && (
-                <span className="inline-flex items-center gap-1 rounded bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-mono font-semibold text-amber-200">
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-400/40 px-2 py-0.5 text-[11px] font-medium text-amber-200">
                   <Lock className="h-3 w-3" />
-                  [MASKED · ROLE RESTRICTED: {activeRole}]
+                  T4 Masked ({activeRole})
                 </span>
               )}
               {loading && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-mono text-indigo-200">
+                <span className="inline-flex items-center gap-1 text-[11px] text-indigo-300">
                   <RefreshCw className="h-3 w-3 animate-spin" />
-                  Syncing DAG...
+                  Syncing
                 </span>
               )}
             </div>
-            <h1 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-white">
-              {issuerName}
-            </h1>
-            <p className="mt-0.5 text-xs text-slate-300/90 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="mt-0.5 text-[11.5px] text-slate-400 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-num">
               <span>
-                Exchange:{" "}
-                <strong className="font-mono text-white">
-                  {deal.slots.listing_exchange?.text_value ||
-                    deal.slots.listing_exchange?.raw_text ||
-                    "—"}
-                </strong>
+                {deal.slots.listing_exchange?.text_value ||
+                  deal.slots.listing_exchange?.raw_text ||
+                  "Exchange TBD"}
               </span>
-              <span>·</span>
+              <span className="text-slate-600">·</span>
               <span>
-                Price Band:{" "}
-                <strong className="font-mono text-white">
-                  ₹{deal.slots.lower_price_band?.decimal_value || "—"}–₹
-                  {deal.slots.upper_price_band?.decimal_value || "—"}
-                </strong>
+                Band ₹{deal.slots.lower_price_band?.decimal_value || "—"}–₹
+                {deal.slots.upper_price_band?.decimal_value || "—"}
               </span>
-              <span>·</span>
+              <span className="text-slate-600">·</span>
               <span>
-                Proposed Bid:{" "}
-                <strong className="font-mono text-white">
+                Bid{" "}
+                <strong className="text-slate-200 font-semibold">
                   ₹{deal.bid_params.proposed_bid_cr} Cr
                 </strong>
               </span>
-              <span>·</span>
-              <span className="inline-flex items-center gap-1 text-slate-300">
-                <UserCheck className="h-3.5 w-3.5 text-emerald-300" />
-                Decision-Support Only (Human IC Sign-Off Required)
+              <span className="text-slate-600">·</span>
+              <span className="inline-flex items-center gap-1 text-slate-400">
+                <UserCheck className="h-3 w-3 text-emerald-400" />
+                Human Sign-Off Required
               </span>
             </p>
           </div>
 
           {deal.hard_block && deal.hard_block_reasons.length > 0 && (
-            <div className="rounded-lg border border-rose-400/40 bg-rose-950/60 px-3 py-2 text-xs text-rose-100 max-w-md">
-              <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-rose-200">
+            <div className="rounded-xl border border-rose-500/40 bg-rose-950/55 px-3 py-1.5 text-[11px] text-rose-100 max-w-md shrink-0 shadow-[0_0_24px_-8px_rgba(244,63,94,0.45)]">
+              <div className="flex items-center gap-1.5 font-semibold text-rose-300">
                 <AlertOctagon className="h-3.5 w-3.5 shrink-0" />
                 <span>
-                  ACTIVE HARD_BLOCK ({deal.hard_block_reasons.length} trigger
+                  HARD_BLOCK ({deal.hard_block_reasons.length} active trigger
                   {deal.hard_block_reasons.length > 1 ? "s" : ""})
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-rose-100/90 line-clamp-2 font-mono">
+              <p className="mt-0.5 text-[11px] text-rose-100/85 truncate max-w-[360px]">
                 {deal.hard_block_reasons[0]}
               </p>
             </div>
           )}
         </div>
 
-        {/* 4 Animated KPI Summary Tiles */}
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Tile 1: Net Issue Size */}
-          <div className="rounded-xl bg-white/[0.06] border border-white/12 p-3.5 backdrop-blur-sm">
-            <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
+        {/* 4 Luminous KPI Cards */}
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {/* Card 1: Net Issue Size */}
+          <div className="relative overflow-hidden rounded-2xl bg-[#0D1322]/75 border border-white/[0.08] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500/80 via-indigo-400/30 to-transparent" />
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
               <span>Net Issue Size</span>
-              <span className="font-mono text-[10px] text-indigo-200">
-                {deal.slots.fresh_issue_shares?.state === "NIL"
-                  ? "100% OFS"
-                  : deal.deal_profile === "SME"
-                    ? "100% FRESH"
-                    : "MIXED"}
+              <span className="font-num text-[11px] text-indigo-300">
+                {issueStructureTag}
               </span>
             </div>
-            <div className="mt-1.5 text-xl font-bold text-white tracking-tight">
+            <div className="mt-1 text-[21px] font-bold text-white tracking-[-0.02em] font-num">
               {netIssueCr > 0 ? (
                 <AnimatedNumber value={netIssueCr} decimals={2} prefix="₹" suffix=" Cr" />
               ) : (
-                <span className="font-num text-rose-300">BLOCKED</span>
+                <span className="text-rose-400">BLOCKED</span>
               )}
             </div>
-            <div className="mt-1 text-[11px] font-num text-slate-300/85">
-              Gross: ₹{grossIssueCr.toFixed(2)} Cr · Drift ₹
+            <div className="mt-0.5 text-[11px] font-num text-slate-400">
+              Gross ₹{grossIssueCr.toFixed(2)} Cr · Drift ₹
               {toNumber(
                 deal.metrics.issue_size_identity_drift_cr?.result_decimal,
                 0
@@ -389,48 +412,53 @@ export function CommandHeader({
             </div>
           </div>
 
-          {/* Tile 2: Post-Issue MCap */}
-          <div className="rounded-xl bg-white/[0.06] border border-white/12 p-3.5 backdrop-blur-sm">
-            <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
-              <span>Post-Issue MCap (Upper)</span>
-              <span className="font-mono text-[10px] text-indigo-200">
+          {/* Card 2: Post-Issue MCap */}
+          <div className="relative overflow-hidden rounded-2xl bg-[#0D1322]/75 border border-white/[0.08] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-violet-500/80 via-violet-400/30 to-transparent" />
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+              <span>Post-Issue MCap</span>
+              <span className="font-num text-[11px] text-violet-300">
                 {deal.metrics.post_issue_free_float_pct?.display_value || "—"} FF
               </span>
             </div>
-            <div className="mt-1.5 text-xl font-bold text-white tracking-tight">
+            <div className="mt-1 text-[21px] font-bold text-white tracking-[-0.02em] font-num">
               {mcapCr > 0 ? (
                 <AnimatedNumber value={mcapCr} decimals={2} prefix="₹" suffix=" Cr" />
               ) : (
-                <span className="font-num text-rose-300">BLOCKED</span>
+                <span className="text-rose-400">BLOCKED</span>
               )}
             </div>
-            <div className="mt-1 text-[11px] font-num text-slate-300/85">
-              FY26 Upper P/E:{" "}
-              {upperPe !== null ? `${upperPe.toFixed(2)}x` : "BLOCKED"} ·{" "}
-              OFS-Safe P/B:{" "}
-              {deal.metrics.ofs_safe_pb_fy26?.display_value || "—"}
+            <div className="mt-0.5 text-[11px] font-num text-slate-400">
+              P/E {upperPe !== null ? `${upperPe.toFixed(2)}x` : "BLOCKED"} ·{" "}
+              OFS-Safe P/B {deal.metrics.ofs_safe_pb_fy26?.display_value || "—"}
             </div>
           </div>
 
-          {/* Tile 3: Mainboard / SME Headroom */}
+          {/* Card 3: Active Envelope Headroom */}
           <div
             className={cn(
-              "rounded-xl border p-3.5 backdrop-blur-sm transition-colors",
+              "relative overflow-hidden rounded-2xl border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors",
               isBreached
-                ? "bg-rose-950/60 border-rose-400/50"
-                : "bg-white/[0.06] border-white/12"
+                ? "bg-rose-950/55 border-rose-500/45"
+                : "bg-[#0D1322]/75 border-white/[0.08]"
             )}
           >
-            <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
+            <div
+              className={cn(
+                "absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r via-transparent to-transparent",
+                isBreached ? "from-rose-500" : "from-emerald-400/85"
+              )}
+            />
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
               <span>
                 {deal.deal_profile === "SME"
-                  ? "SME Cap Headroom (1.5% NW)"
-                  : "Mainboard Headroom (15% NW)"}
+                  ? "SME Envelope Headroom"
+                  : "Mainboard Headroom (15%)"}
               </span>
               <span
                 className={cn(
-                  "font-mono text-[10px] font-semibold",
-                  isBreached ? "text-rose-200" : "text-emerald-300"
+                  "font-num text-[11px] font-semibold",
+                  isBreached ? "text-rose-300" : "text-emerald-300"
                 )}
               >
                 {utilPct.toFixed(2)}% util
@@ -438,46 +466,51 @@ export function CommandHeader({
             </div>
             <div
               className={cn(
-                "mt-1.5 text-xl font-bold tracking-tight",
+                "mt-1 text-[21px] font-bold tracking-[-0.02em] font-num",
                 isBreached ? "text-rose-200" : "text-white"
               )}
             >
               <AnimatedNumber value={headroomCr} decimals={2} prefix="₹" suffix=" Cr" />
             </div>
-            <div className="mt-1 text-[11px] font-num text-slate-300/85">
-              {limitCheck?.threshold || "Cap"} ·{" "}
-              {isBreached ? "BREACH -> HARD_BLOCK" : "Within Envelope"}
+            <div className="mt-0.5 text-[11px] font-num text-slate-400 truncate">
+              {isBreached
+                ? "Limit Breach · HARD_BLOCK"
+                : deal.hard_block
+                  ? "Envelope OK · Gate Blocked"
+                  : "Within Active Envelope"}
             </div>
           </div>
 
-          {/* Tile 4: Extraction & LO Parity */}
-          <div className="rounded-xl bg-white/[0.06] border border-white/12 p-3.5 backdrop-blur-sm">
-            <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
-              <span>Extraction &amp; LO Parity</span>
-              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-300">
+          {/* Card 4: Live Formulas & Precision */}
+          <div className="relative overflow-hidden rounded-2xl bg-[#0D1322]/75 border border-white/[0.08] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400/80 via-indigo-400/30 to-transparent" />
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+              <span>Live Excel Formulas</span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300">
                 <Sparkles className="h-3 w-3" />
                 Decimal-28
               </span>
             </div>
-            <div className="mt-1.5 text-xl font-bold text-white tracking-tight flex items-baseline gap-2">
-              <AnimatedNumber value={avgConfPct} decimals={1} suffix="%" />
-              <span className="text-xs font-num font-normal text-indigo-200">
-                ({cal.critical_slots_verified}/{cal.critical_slots_total} crit)
+            <div className="mt-1 text-[21px] font-bold text-white tracking-[-0.02em] font-num flex items-baseline gap-2">
+              <AnimatedNumber value={formulaCount} decimals={0} />
+              <span className="text-[11.5px] font-medium text-indigo-300">
+                live formulas
               </span>
             </div>
-            <div className="mt-1 text-[11px] font-num text-slate-300/85 flex items-center gap-2">
-              <Activity className="h-3 w-3 text-emerald-300 shrink-0" />
+            <div className="mt-0.5 text-[11px] font-num text-slate-400 flex items-center gap-1.5">
+              <Activity className="h-3 w-3 text-emerald-400 shrink-0" />
               <span>
-                LO Drift &le; 1e-9{totalMs !== null ? ` · ${totalMs}ms` : ""}
+                {cal.critical_slots_verified}/{cal.critical_slots_total} crit
+                {totalMs !== null ? ` · ${totalMs}ms` : ""} · 0 #REF!
               </span>
             </div>
           </div>
         </div>
 
-        {/* Navigation Tab Bar with Framer Motion layoutId */}
+        {/* Navigation Tab Bar */}
         <nav
           aria-label="VeriDesk Terminal Views"
-          className="mt-4 flex flex-wrap items-center gap-1.5 pt-1"
+          className="mt-3 flex flex-wrap items-center gap-1.5"
         >
           {TABS.map((t) => {
             const isActive = activeTab === t.id;
@@ -489,37 +522,30 @@ export function CommandHeader({
                 type="button"
                 onClick={() => onSelectTab(t.id)}
                 className={cn(
-                  "relative rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors flex items-center gap-2",
+                  "relative rounded-xl px-3.5 py-1.5 text-[12px] font-semibold transition-colors flex items-center gap-2 whitespace-nowrap",
                   isActive
-                    ? "text-[#0F1429]"
-                    : "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                    ? "text-white"
+                    : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]"
                 )}
               >
                 {isActive && (
                   <motion.span
                     layoutId="activeTerminalTab"
                     transition={{ type: "spring", stiffness: 400, damping: 34 }}
-                    className="absolute inset-0 rounded-lg bg-[#F4F6FA] shadow-sm"
+                    className="absolute inset-0 rounded-xl bg-white/[0.11] border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                   />
                 )}
                 <span
                   className={cn(
-                    "relative z-10 font-mono text-[10px]",
-                    isActive ? "text-[#5B2C6F]" : "text-indigo-300"
+                    "relative z-10 font-mono text-[10.5px]",
+                    isActive ? "text-indigo-300" : "text-slate-500"
                   )}
                 >
                   {t.step}
                 </span>
                 <span className="relative z-10">{t.label}</span>
                 {showAlertBadge && (
-                  <span
-                    className={cn(
-                      "relative z-10 rounded-full px-1.5 py-0.2 text-[10px] font-mono font-bold",
-                      isActive
-                        ? "bg-[#BE123C] text-white"
-                        : "bg-rose-500/80 text-white"
-                    )}
-                  >
+                  <span className="relative z-10 rounded-full bg-rose-500 px-1.5 py-0 text-[10px] font-num font-bold text-white">
                     {openConflictsCount}
                   </span>
                 )}

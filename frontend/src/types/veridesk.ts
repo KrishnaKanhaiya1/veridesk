@@ -244,6 +244,7 @@ export interface PeerComparisonRow {
   eps_diluted: string | null;
   ronw_pct: string;
   ronw_state: string;
+  ronw_basis_note?: string | null;
   nav: string | null;
   printed_folio: number | null;
   pdf_page: number | null;
@@ -329,6 +330,9 @@ export interface GmpInfo {
 export interface DealState {
   deal_id: string;
   deal_profile: DealProfile;
+  issue_route?: "REG_6_1" | "REG_6_2" | string;
+  real_pdf_parsed?: boolean;
+  excel_formula_count?: number;
   calc_version: number;
   role_context: RoleContext;
   hard_block: boolean;
@@ -439,13 +443,42 @@ export interface BaselineMetrics {
   conflict_false_positive_ratio: string;
   unflagged_uncertainty_rate_pct: number;
   unflagged_uncertainty_ratio: string;
+  executed_trap_outputs?: {
+    rounded_eps_pe?: number;
+    ofs_in_nw_pb?: number;
+    unguarded_q1_stub_pe?: number;
+  };
   methodology_note: string;
+}
+
+export interface LinterAttackDetail {
+  id: string;
+  blocked: boolean;
+  violations: number;
+}
+
+export interface LinterSuiteSummary {
+  blocked: number;
+  total: number;
+  hallucination_blocked_ratio: string;
+  escape_rate_pct: number;
+  note?: string;
+  attack_details?: LinterAttackDetail[];
+}
+
+export interface MeasuredProductivity {
+  pipeline_wall_clock_ms: number;
+  manual_first_draft_baseline_min: string;
+  raw_automation_speedup_pct: number;
+  conservative_with_human_review_note: string;
 }
 
 export interface BenchmarkResponse {
   archive_present: boolean;
+  real_pdf_parsed?: boolean;
   benchmark_scope: string;
   tonbo_verification?: Record<string, unknown>;
+  in_sample_reference_tonbo?: Record<string, unknown>;
   security_and_audit?: {
     egress_guard_blocked_external: boolean;
     sqlite_update_trigger_blocked: boolean;
@@ -454,12 +487,8 @@ export interface BenchmarkResponse {
     sha256_chain_events: number;
     sha256_chain_error: string | null;
   };
-  numeric_linter_10_attacks?: {
-    blocked: number;
-    total: number;
-    hallucination_blocked_ratio: string;
-    escape_rate_pct: number;
-  };
+  numeric_linter_10_attacks?: LinterSuiteSummary;
+  numeric_linter_12_attacks?: LinterSuiteSummary;
   adversarial_pass_ratio?: string;
   adversarial_5_cases?: Record<
     string,
@@ -468,8 +497,26 @@ export interface BenchmarkResponse {
       [key: string]: unknown;
     }
   >;
+  adversarial_perturbations_5?: Record<
+    string,
+    {
+      pass: boolean;
+      [key: string]: unknown;
+    }
+  >;
   baseline_comparison?: Record<string, BaselineMetrics>;
+  measured_productivity?: MeasuredProductivity;
   sme_generalization: {
+    deal_profile: string;
+    gross_fresh_cr: string;
+    market_maker_cr: string;
+    post_issue_mcap_cr: string;
+    sme_limit_status: string;
+    sme_headroom_cr: string;
+    hard_block: boolean;
+    ic_sections_count: number;
+  };
+  synthetic_generalization_sme?: {
     deal_profile: string;
     gross_fresh_cr: string;
     market_maker_cr: string;

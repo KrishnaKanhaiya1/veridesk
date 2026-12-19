@@ -7,10 +7,10 @@ import {
   ArrowRight,
   CheckCircle2,
   Compass,
-  Minimize2,
-  Sparkles,
+  Play,
   X,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { TabKey } from "@/types/veridesk";
 
 export interface TourCheckpoint {
@@ -19,64 +19,49 @@ export interface TourCheckpoint {
   sectionRef: string;
   tab: TabKey;
   summary: string;
-  actionHint: string;
-  actionLabel?: string;
+  actionLabel: string;
 }
 
 export const JUDGE_CHECKPOINTS: TourCheckpoint[] = [
   {
     step: 1,
-    title: "Table Validation & Crop Verifier",
+    title: "6-state slots & archival crop zoom",
     sectionRef: "Sec 11.1",
     tab: "facts",
-    summary:
-      "Inspect 6-state slot semantics: Fresh Issue = NIL (not #VALUE!), Q1 FY27 loss guard, and empirical confidence calibration.",
-    actionHint: "Click any slot row (e.g., fy26_pat_cr) to zoom its PDF PNG crop.",
-    actionLabel: "Open Facts & Sample Crop",
+    summary: "Fresh Issue = NIL (no #VALUE!) + bounding-box crop viewer.",
+    actionLabel: "Inspect Crop",
   },
   {
     step: 2,
-    title: "Valuation DAG & What-If Bid Simulator",
+    title: "28-digit Decimal DAG & charts",
     sectionRef: "Sec 11.2",
     tab: "analytics",
-    summary:
-      "Verify 28-digit Decimal math (78.81x P/E, OFS-safe 7.25x P/B), Q1 FY27 stub chart, Anchor Donut, and Formula Lineage.",
-    actionHint:
-      "Move Upper Price Band to ₹750 or adjust Proposed Bid to watch live recalculation.",
-    actionLabel: "Jump to Analytics Simulator",
+    summary: "Exact P/E, OFS-safe P/B, 43-row Anchor book & Q1 loss stub.",
+    actionLabel: "Open Analytics",
   },
   {
     step: 3,
-    title: "Policy Limit Breach Check (15% Cap)",
+    title: "Live policy cap breach",
     sectionRef: "Sec 11.3",
     tab: "analytics",
-    summary:
-      "Current Mainboard headroom at ₹595 Cr bid is ₹20.20 Cr. Pushing bid above ₹615.20 Cr breaches the 15% Networth cap.",
-    actionHint:
-      "Trigger a ₹700 Cr bid simulation to flip LIM_MAINBOARD_15 to FAIL + HARD_BLOCK.",
-    actionLabel: "Simulate ₹700 Cr Breach",
+    summary: "Trigger a ₹700 Cr bid to flip 15% cap to FAIL + HARD_BLOCK.",
+    actionLabel: "Trigger Breach",
   },
   {
     step: 4,
-    title: "Non-Silent Source Conflict & Lock",
+    title: "Non-silent conflict triage",
     sectionRef: "Sec 11.4",
     tab: "conflicts",
-    summary:
-      "Disagreements between Booked CME (₹902.71 Cr) and DCM Pipeline (₹2,345.66 Cr) or injected T5 conflicts trigger HARD_BLOCK.",
-    actionHint:
-      "Review side-by-side Tier candidates or inject an adversarial conflict.",
-    actionLabel: "Inspect Conflict Queue",
+    summary: "Compare T4 Booked CME vs T6 Pipeline; lock Sec 10 until resolved.",
+    actionLabel: "Open Conflicts",
   },
   {
     step: 5,
-    title: "Override, Numeric Linter & SHA-256 Chain",
+    title: "Linter attacks & SHA-256 chain",
     sectionRef: "Sec 11.5",
     tab: "deliverables",
-    summary:
-      "Unlock HARD_BLOCK with rationale, inject a ₹855 Cr / 78.83x hallucination in the Linter Playground, and verify the SHA-256 ledger.",
-    actionHint:
-      "Open Tab 5 for IC Note preview, Linter Playground, Benchmark & Audit Chain.",
-    actionLabel: "Open Deliverables & Audit",
+    summary: "Catch hallucinated digits inline & verify tamper-evident ledger.",
+    actionLabel: "Open Audit",
   },
 ];
 
@@ -95,135 +80,125 @@ export function GuidedTourOverlay({
   onClose,
   onExecuteCheckpoint,
 }: GuidedTourOverlayProps) {
-  const [minimized, setMinimized] = React.useState(false);
   const cp = JUDGE_CHECKPOINTS[stepIndex] || JUDGE_CHECKPOINTS[0];
 
   return (
     <AnimatePresence>
       {open && (
         <motion.aside
-          initial={{ opacity: 0, y: 24, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 20, scale: 0.96 }}
-          transition={{ duration: 0.22, ease: "easeOut" }}
-          className="fixed bottom-5 left-5 z-50 w-[360px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#312E81]/30 bg-[#0F1429] text-white shadow-[0_24px_48px_-16px_rgba(15,20,41,0.55)]"
+          data-tour-dock="true"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 16 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] rounded-full border border-indigo-400/30 bg-[#0B1120]/95 px-4 py-2 text-slate-100 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl"
         >
-          {/* Header */}
-          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
-            <div className="flex items-center gap-2">
-              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-gradient-to-br from-[#5B2C6F] to-[#4338CA]">
-                <Compass className="h-3.5 w-3.5 text-white" />
+          <div className="flex flex-nowrap items-center gap-3">
+            {/* Step badge */}
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-300">
+                <Compass className="h-3.5 w-3.5 stroke-[1.75]" />
+              </span>
+              <div className="flex items-center gap-1">
+                {JUDGE_CHECKPOINTS.map((item, idx) => (
+                  <button
+                    key={item.step}
+                    type="button"
+                    onClick={() => {
+                      onStepChange(idx);
+                      onExecuteCheckpoint(JUDGE_CHECKPOINTS[idx]);
+                    }}
+                    aria-label={`Jump to step ${item.step}`}
+                    className={cn(
+                      "h-1.5 rounded-full transition-all",
+                      idx === stepIndex
+                        ? "w-5 bg-indigo-400"
+                        : idx < stepIndex
+                          ? "w-1.5 bg-emerald-400"
+                          : "w-1.5 bg-white/20 hover:bg-white/40"
+                    )}
+                  />
+                ))}
               </div>
-              <div>
-                <p className="text-xs font-bold tracking-tight">
-                  90s Judge Walkthrough
-                </p>
-                <p className="text-[10px] font-mono text-indigo-200">
-                  Checkpoint {cp.step}/5 · {cp.sectionRef}
-                </p>
-              </div>
+              <span className="font-num text-[11px] font-semibold text-indigo-300 whitespace-nowrap">
+                {cp.step}/5
+              </span>
             </div>
-            <div className="flex items-center gap-1">
+
+            <span className="h-4 w-px bg-white/15 shrink-0" />
+
+            {/* 1-Line Judge Prompt */}
+            <div className="min-w-0 flex items-center gap-2">
+              <span className="text-[12px] font-semibold text-white whitespace-nowrap">
+                {cp.title}
+              </span>
+              <span className="hidden lg:inline text-[11.5px] text-slate-400 truncate max-w-[290px]">
+                {cp.summary}
+              </span>
+            </div>
+
+            <span className="h-4 w-px bg-white/15 shrink-0" />
+
+            {/* Controls */}
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => setMinimized((m) => !m)}
-                className="rounded-md p-1 text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
-                aria-label="Minimize walkthrough"
+                disabled={stepIndex === 0}
+                onClick={() => {
+                  const prevIdx = Math.max(0, stepIndex - 1);
+                  onStepChange(prevIdx);
+                  onExecuteCheckpoint(JUDGE_CHECKPOINTS[prevIdx]);
+                }}
+                aria-label="Previous step"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 text-slate-200 hover:bg-white/10 disabled:opacity-35 transition-colors"
               >
-                <Minimize2 className="h-3.5 w-3.5" />
+                <ArrowLeft className="h-3.5 w-3.5" />
               </button>
+
+              <button
+                type="button"
+                onClick={() => onExecuteCheckpoint(cp)}
+                className="inline-flex items-center gap-1 rounded-full bg-indigo-500 px-3 py-1 text-[11.5px] font-semibold text-white hover:bg-indigo-400 transition-colors whitespace-nowrap"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                {cp.actionLabel}
+              </button>
+
+              {stepIndex < JUDGE_CHECKPOINTS.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextIdx = stepIndex + 1;
+                    onStepChange(nextIdx);
+                    onExecuteCheckpoint(JUDGE_CHECKPOINTS[nextIdx]);
+                  }}
+                  aria-label="Next step"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 text-slate-200 hover:bg-white/10 transition-colors"
+                >
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Finish tour"
+                  className="inline-flex h-7 items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/30 transition-colors"
+                >
+                  <CheckCircle2 className="h-3 w-3" />
+                  Done
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-md p-1 text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
                 aria-label="Close walkthrough"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
-
-          {!minimized && (
-            <div className="p-4 space-y-3">
-              {/* Progress Dots */}
-              <div className="flex items-center gap-1.5">
-                {JUDGE_CHECKPOINTS.map((item, idx) => (
-                  <button
-                    key={item.step}
-                    type="button"
-                    onClick={() => onStepChange(idx)}
-                    className={`h-1.5 flex-1 rounded-full transition-all ${
-                      idx === stepIndex
-                        ? "bg-amber-400"
-                        : idx < stepIndex
-                          ? "bg-emerald-400"
-                          : "bg-white/20 hover:bg-white/35"
-                    }`}
-                    aria-label={`Jump to checkpoint ${item.step}`}
-                  />
-                ))}
-              </div>
-
-              <div>
-                <h3 className="text-sm font-bold text-white">{cp.title}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                  {cp.summary}
-                </p>
-              </div>
-
-              <div className="rounded-lg bg-white/[0.06] border border-white/10 p-2.5 text-[11px] text-indigo-100 flex items-start gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0 mt-0.5" />
-                <span>{cp.actionHint}</span>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={stepIndex === 0}
-                    onClick={() => onStepChange(Math.max(0, stepIndex - 1))}
-                    className="rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 disabled:opacity-40 transition-colors inline-flex items-center gap-1"
-                  >
-                    <ArrowLeft className="h-3 w-3" />
-                    Prev
-                  </button>
-                  {stepIndex < JUDGE_CHECKPOINTS.length - 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextIdx = stepIndex + 1;
-                        onStepChange(nextIdx);
-                        onExecuteCheckpoint(JUDGE_CHECKPOINTS[nextIdx]);
-                      }}
-                      className="rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 transition-colors inline-flex items-center gap-1"
-                    >
-                      Next
-                      <ArrowRight className="h-3 w-3" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="rounded-lg bg-emerald-500/20 border border-emerald-400/40 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30 transition-colors inline-flex items-center gap-1"
-                    >
-                      <CheckCircle2 className="h-3 w-3" />
-                      Done
-                    </button>
-                  )}
-                </div>
-
-                {cp.actionLabel && (
-                  <button
-                    type="button"
-                    onClick={() => onExecuteCheckpoint(cp)}
-                    className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-[#0F1429] hover:bg-amber-300 transition-colors"
-                  >
-                    {cp.actionLabel}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
         </motion.aside>
       )}
     </AnimatePresence>

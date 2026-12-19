@@ -5,38 +5,213 @@
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
 }
 
+/* ============================================================================
+   KINETIC OBSIDIAN INSTITUTIONAL TERMINAL — Default Theme Tokens
+   ============================================================================ */
+:root {
+  --vd-bg: #070b14;
+  --vd-bg-elev: #0b1120;
+  --vd-surface: rgba(13, 19, 34, 0.86);
+  --vd-surface-solid: #0d1322;
+  --vd-surface-2: rgba(20, 29, 49, 0.72);
+  --vd-surface-hover: rgba(255, 255, 255, 0.04);
+  --vd-border: rgba(255, 255, 255, 0.08);
+  --vd-border-strong: rgba(255, 255, 255, 0.16);
+  --vd-text: #f1f5f9;
+  --vd-text-2: #cbd5e1;
+  --vd-muted: #94a3b8;
+  --vd-dim: #64748b;
+  --vd-card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 32px -16px rgba(0, 0, 0, 0.65);
+  --vd-header-bg: rgba(9, 14, 26, 0.88);
+  --vd-grid-dot: rgba(148, 163, 184, 0.07);
+  --vd-scrollbar: rgba(148, 163, 184, 0.22);
+  --vd-scrollbar-hover: rgba(148, 163, 184, 0.4);
+  --vd-chart-grid: rgba(148, 163, 184, 0.12);
+  --vd-chart-axis: #94a3b8;
+  --vd-tooltip-bg: #0b1120;
+  --vd-tooltip-border: rgba(255, 255, 255, 0.14);
+}
+
+/* Optional Executive Light Mode (1-click toggle) */
+html.theme-light {
+  --vd-bg: #f4f6fa;
+  --vd-bg-elev: #ffffff;
+  --vd-surface: rgba(255, 255, 255, 0.94);
+  --vd-surface-solid: #ffffff;
+  --vd-surface-2: #f8fafc;
+  --vd-surface-hover: rgba(15, 23, 42, 0.03);
+  --vd-border: #e2e8f0;
+  --vd-border-strong: #cbd5e1;
+  --vd-text: #0f172a;
+  --vd-text-2: #334155;
+  --vd-muted: #64748b;
+  --vd-dim: #94a3b8;
+  --vd-card-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 28px -14px rgba(15, 23, 42, 0.08);
+  --vd-header-bg: rgba(15, 20, 41, 0.96);
+  --vd-grid-dot: rgba(15, 23, 42, 0.04);
+  --vd-scrollbar: #cbd5e1;
+  --vd-scrollbar-hover: #94a3b8;
+  --vd-chart-grid: #e2e8f0;
+  --vd-chart-axis: #475569;
+  --vd-tooltip-bg: #0f172a;
+  --vd-tooltip-border: rgba(255, 255, 255, 0.14);
+}
+
 @layer base {
   html,
   body {
-    background-color: #f4f6fa;
-    color: #0f172a;
+    background-color: var(--vd-bg);
+    color: var(--vd-text);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
   }
 }
 
+/* Numeric figures stay razor-crisp in Plus Jakarta Sans with tabular lining digits */
 .font-num {
-  font-family: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
+/* Glassmorphic elevated terminal card */
 .surface-card {
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.06);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  background: var(--vd-surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--vd-border);
+  box-shadow: var(--vd-card-shadow);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
 }
 
 .surface-card:hover {
-  border-color: #cbd5e1;
+  border-color: var(--vd-border-strong);
+}
+
+.surface-sub {
+  background: var(--vd-surface-2);
+  border: 1px solid var(--vd-border);
+}
+
+/* Ambient deal-state aura backdrops (subtle, non-distracting) */
+.obsidian-shell {
+  position: relative;
+  min-height: 100vh;
+  background-color: var(--vd-bg);
+  background-image: radial-gradient(var(--vd-grid-dot) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.aura-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: background 500ms ease;
+}
+
+.aura-mainboard {
+  background:
+    radial-gradient(ellipse 75% 48% at 15% -6%, rgba(79, 70, 229, 0.16), transparent 65%),
+    radial-gradient(ellipse 60% 42% at 88% 8%, rgba(124, 58, 237, 0.11), transparent 65%);
+}
+
+.aura-sme {
+  background:
+    radial-gradient(ellipse 75% 48% at 15% -6%, rgba(16, 185, 129, 0.15), transparent 65%),
+    radial-gradient(ellipse 60% 42% at 88% 8%, rgba(20, 184, 166, 0.1), transparent 65%);
+}
+
+.aura-blocked {
+  background:
+    radial-gradient(ellipse 80% 50% at 18% -6%, rgba(225, 29, 72, 0.18), transparent 65%),
+    radial-gradient(ellipse 60% 42% at 88% 8%, rgba(159, 18, 57, 0.12), transparent 65%);
+}
+
+html.theme-light .aura-mainboard,
+html.theme-light .aura-sme,
+html.theme-light .aura-blocked {
+  opacity: 0.28;
 }
 
 .hero-grid-bg {
-  background-color: #0f1429;
-  background-image:
-    radial-gradient(circle at 88% 12%, rgba(91, 44, 111, 0.34), transparent 44%),
-    radial-gradient(circle at 12% 85%, rgba(49, 46, 129, 0.3), transparent 42%),
-    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 18px 18px;
+  background: linear-gradient(180deg, rgba(11, 17, 32, 0.94) 0%, rgba(9, 13, 24, 0.88) 100%);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+/* Custom sleek theme-aware inputs */
+.vd-input {
+  background: var(--vd-surface-2);
+  border: 1px solid var(--vd-border);
+  color: var(--vd-text);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.vd-input::placeholder {
+  color: var(--vd-dim);
+}
+
+.vd-input:focus {
+  border-color: rgba(129, 140, 248, 0.6);
+  outline: none;
+}
+
+/* Light-mode text compatibility helpers inside glass cards */
+.vd-text {
+  color: var(--vd-text);
+}
+.vd-text-2 {
+  color: var(--vd-text-2);
+}
+.vd-muted {
+  color: var(--vd-muted);
+}
+.vd-dim {
+  color: var(--vd-dim);
+}
+.vd-border {
+  border-color: var(--vd-border);
+}
+
+/* Crimson LED pulse for breach state */
+@keyframes ledPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.58;
+  }
+}
+
+.led-breach-pulse {
+  animation: ledPulse 1.15s ease-in-out infinite;
+}
+
+/* Laser divider shimmer for EgressGuard */
+@keyframes firewallFlow {
+  0% {
+    background-position: 0% 0%;
+  }
+  100% {
+    background-position: 0% 200%;
+  }
+}
+
+.egress-laser {
+  background: linear-gradient(
+    180deg,
+    rgba(225, 29, 72, 0.15) 0%,
+    rgba(244, 63, 94, 0.95) 50%,
+    rgba(225, 29, 72, 0.15) 100%
+  );
+  background-size: 100% 200%;
+  animation: firewallFlow 2.2s linear infinite;
 }
 
 /* Custom slim institutional scrollbar */
@@ -48,9 +223,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--vd-scrollbar);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--vd-scrollbar-hover);
 }

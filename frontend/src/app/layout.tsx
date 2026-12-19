@@ -16,7 +16,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "VeriDesk DCM — Institutional IPO Note & Investment Working Terminal",
+  title: "VeriDesk DCM — Kinetic Obsidian IPO Note & Investment Working Terminal",
   description:
     "AU Small Finance Bank Equity Capital Markets & Treasury IPO Due Diligence, 28-digit Decimal DAG, Dual-Firewall Privacy Governance, and IC Note Automation.",
 };
@@ -30,8 +30,9 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
-      <body className="min-h-full bg-[#F4F6FA] text-slate-900 font-sans selection:bg-[#5B2C6F]/15 selection:text-[#0F1429]">
+      <body className="min-h-full bg-[#070B14] text-slate-100 font-sans selection:bg-indigo-500/35 selection:text-white">
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
