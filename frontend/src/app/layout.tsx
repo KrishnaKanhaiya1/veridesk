@@ -7,16 +7,18 @@ const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "VeriDesk DCM — Kinetic Obsidian IPO Note & Investment Working Terminal",
+  title: "VeriDesk DCM — Institutional IPO Due Diligence Terminal",
   description:
     "AU Small Finance Bank Equity Capital Markets & Treasury IPO Due Diligence, 28-digit Decimal DAG, Dual-Firewall Privacy Governance, and IC Note Automation.",
 };
@@ -32,7 +34,7 @@ export default function RootLayout({
       className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <body className="min-h-full bg-[#070B14] text-slate-100 font-sans selection:bg-indigo-500/35 selection:text-white">
+      <body className="min-h-full bg-[var(--vd-bg)] text-[var(--vd-text)] font-sans selection:bg-indigo-500/35 selection:text-white">
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>

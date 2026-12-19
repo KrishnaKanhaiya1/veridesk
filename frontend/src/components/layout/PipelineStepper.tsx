@@ -1,19 +1,7 @@
 "use client";
 
 import React from "react";
-import { motion } from "framer-motion";
-import {
-  Calculator,
-  CheckCircle2,
-  Database,
-  FileSearch,
-  FileSpreadsheet,
-  GitCompare,
-  Lock,
-  Scale,
-  ShieldAlert,
-  ShieldCheck,
-} from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DealState, TabKey } from "@/types/veridesk";
 
@@ -23,6 +11,10 @@ interface PipelineStepperProps {
   onJumpTab: (tab: TabKey) => void;
 }
 
+/**
+ * Slim 34px hairline telemetry strip replacing 7 oversized stacked cards.
+ * Communicates all 7 pipeline stages + live EgressGuard shield in one glance.
+ */
 export function PipelineStepper({
   deal,
   activeTab,
@@ -36,134 +28,103 @@ export function PipelineStepper({
   const passChecks = deal.compliance_checks.filter(
     (c) => c.status === "PASS"
   ).length;
-  const timings = deal.stage_timings_ms || {};
+  const criticalVerified =
+    deal.confidence_calibration_summary.critical_slots_verified >=
+    deal.confidence_calibration_summary.critical_slots_total;
 
   const stages: Array<{
     id: number;
     label: string;
-    detail: string;
+    metric: string;
     tab: TabKey;
     status: "done" | "warn" | "blocked";
-    Icon: React.ComponentType<{ className?: string }>;
   }> = [
     {
       id: 1,
       label: "Ingest",
-      detail: `${deal.document_registry.length} docs · SHA-256`,
+      metric: `${deal.document_registry.length}`,
       tab: "ingestion",
       status: "done",
-      Icon: Database,
     },
     {
       id: 2,
       label: "Extract",
-      detail: `${totalSlots} slots · crops`,
+      metric: `${totalSlots}`,
       tab: "facts",
-      status:
-        deal.confidence_calibration_summary.critical_slots_verified <
-        deal.confidence_calibration_summary.critical_slots_total
-          ? "blocked"
-          : "done",
-      Icon: FileSearch,
+      status: criticalVerified ? "done" : "blocked",
     },
     {
       id: 3,
       label: "Conflicts",
-      detail:
-        openConflicts > 0
-          ? `${openConflicts} blocking`
-          : `${deal.conflicts.length} triaged`,
+      metric: openConflicts > 0 ? `${openConflicts}!` : "0",
       tab: "conflicts",
       status: openConflicts > 0 ? "blocked" : "done",
-      Icon: GitCompare,
     },
     {
       id: 4,
-      label: "Decimal DAG",
-      detail: `${totalMetrics} metrics${typeof timings.decimal_dag_ms === "number" ? ` · ${timings.decimal_dag_ms}ms` : ""}`,
+      label: "DAG",
+      metric: `${totalMetrics}`,
       tab: "analytics",
       status: "done",
-      Icon: Calculator,
     },
     {
       id: 5,
-      label: "Policy Gate",
-      detail: `${passChecks}/${deal.compliance_checks.length} PASS`,
+      label: "Policy",
+      metric: `${passChecks}/${deal.compliance_checks.length}`,
       tab: "analytics",
       status: deal.hard_block ? "blocked" : "done",
-      Icon: Scale,
     },
     {
       id: 6,
-      label: "IC & Linter",
-      detail: deal.hard_block ? "Sec 10 Locked" : "10/10 PASS",
+      label: "IC Gate",
+      metric: deal.hard_block ? "LOCK" : "10/10",
       tab: "deliverables",
       status: deal.hard_block ? "warn" : "done",
-      Icon: deal.hard_block ? Lock : FileSpreadsheet,
     },
     {
       id: 7,
-      label: "Audit Chain",
-      detail: `${deal.audit_summary.event_count} events`,
+      label: "Audit",
+      metric: `${deal.audit_summary.event_count}`,
       tab: "deliverables",
       status: deal.audit_summary.valid ? "done" : "blocked",
-      Icon: deal.audit_summary.valid ? CheckCircle2 : ShieldAlert,
     },
   ];
 
   return (
-    <div className="surface-card rounded-2xl px-3 py-2 flex items-center gap-2 overflow-x-auto">
-      <div className="flex flex-1 items-center gap-1 min-w-max">
+    <div
+      data-pipeline-strip="true"
+      className="flex h-[34px] items-center justify-between gap-3 border-t border-[var(--vd-border-soft)] px-2 sm:px-3 overflow-x-auto no-scrollbar"
+    >
+      <div className="flex items-center gap-1 min-w-max">
         {stages.map((st, idx) => {
-          const Icon = st.Icon;
-          const isCurrentTab = activeTab === st.tab;
+          const isCurrent = activeTab === st.tab;
           return (
             <React.Fragment key={st.id}>
-              <motion.button
+              <button
                 type="button"
                 onClick={() => onJumpTab(st.tab)}
-                whileHover={{ y: -1 }}
-                transition={{ duration: 0.12 }}
                 className={cn(
-                  "flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-all",
-                  isCurrentTab
-                    ? "border-indigo-400/45 bg-indigo-500/12"
-                    : "border-[var(--vd-border)] bg-[var(--vd-surface-2)] hover:border-[var(--vd-border-strong)]"
+                  "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs transition-colors whitespace-nowrap",
+                  isCurrent
+                    ? "bg-[var(--vd-accent-soft)] vd-text font-medium"
+                    : "vd-muted hover:vd-text hover:bg-[var(--vd-surface-hover)]"
                 )}
               >
                 <span
                   className={cn(
-                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border",
-                    st.status === "done" &&
-                      "bg-emerald-500/12 text-emerald-400 border-emerald-400/30",
-                    st.status === "warn" &&
-                      "bg-amber-500/12 text-amber-400 border-amber-400/30",
-                    st.status === "blocked" &&
-                      "bg-rose-500/14 text-rose-400 border-rose-400/35"
+                    "h-1.5 w-1.5 rounded-full shrink-0",
+                    st.status === "done" && "bg-emerald-400",
+                    st.status === "warn" && "bg-amber-400",
+                    st.status === "blocked" && "bg-rose-500 led-breach-pulse"
                   )}
-                >
-                  <Icon className="h-3.5 w-3.5 stroke-[1.6]" />
-                </span>
-                <div className="leading-tight">
-                  <div className="text-[11px] font-semibold vd-text whitespace-nowrap">
-                    {idx + 1}. {st.label}
-                  </div>
-                  <div className="text-[10.5px] font-num vd-muted whitespace-nowrap">
-                    {st.detail}
-                  </div>
-                </div>
-              </motion.button>
+                />
+                <span>{st.label}</span>
+                <span className="font-num vd-dim">{st.metric}</span>
+              </button>
               {idx < stages.length - 1 && (
                 <span
                   aria-hidden="true"
-                  className={cn(
-                    "h-px w-2.5 shrink-0",
-                    st.status === "blocked"
-                      ? "bg-rose-500/50"
-                      : st.status === "warn"
-                        ? "bg-amber-400/45"
-                        : "bg-indigo-400/35"
-                  )}
+                  className="h-2.5 w-px bg-[var(--vd-border)] shrink-0"
                 />
               )}
             </React.Fragment>
@@ -171,10 +132,11 @@ export function PipelineStepper({
         })}
       </div>
 
-      {/* EgressGuard Telemetry Pill */}
-      <div className="hidden xl:flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-num font-semibold text-emerald-400 whitespace-nowrap">
+      <div className="hidden lg:inline-flex shrink-0 items-center gap-1.5 text-xs font-medium vd-emerald whitespace-nowrap">
         <ShieldCheck className="h-3.5 w-3.5 stroke-[1.75]" />
-        <span>EgressGuard: 0 B Egress</span>
+        <span>EgressGuard</span>
+        <span className="vd-dim">·</span>
+        <span className="font-num">0B Egress</span>
       </div>
     </div>
   );

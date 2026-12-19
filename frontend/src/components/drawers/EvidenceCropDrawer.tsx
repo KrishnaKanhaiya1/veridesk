@@ -44,13 +44,13 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
   return (
     <AnimatePresence>
       {slot && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div className="fixed inset-0 z-[75] flex justify-end">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/70 backdrop-blur-xs"
+            className="absolute inset-0 bg-black/75 backdrop-blur-sm"
           />
 
           <motion.aside
@@ -59,26 +59,26 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ type: "spring", stiffness: 320, damping: 32 }}
-            className="relative z-10 flex h-full w-full max-w-3xl flex-col bg-[#080D1A] text-slate-100 shadow-[0_0_60px_rgba(0,0,0,0.85)] border-l border-white/[0.12]"
+            className="relative z-10 flex h-full w-full max-w-4xl flex-col bg-[#070B14] text-slate-100 shadow-[0_0_64px_rgba(0,0,0,0.85)] border-l border-white/[0.12]"
           >
             {/* Dark-Studio Header */}
-            <div className="border-b border-white/[0.08] bg-gradient-to-r from-[#0B1120] to-[#111936] px-5 py-4 flex items-start justify-between gap-4">
+            <div className="border-b border-white/[0.08] bg-[#090E1A] px-5 py-4 flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <TierBadge tier={slot.source_tier} />
-                  <span className="rounded-md bg-white/[0.07] border border-white/[0.1] px-2 py-0.5 text-[10.5px] font-mono text-indigo-200">
+                  <span className="rounded-md bg-white/[0.06] border border-white/[0.1] px-2 py-0.5 text-xs font-mono text-indigo-200">
                     {slot.slot_id}
                   </span>
                   {slot.is_critical && (
-                    <span className="rounded-md bg-rose-500/20 border border-rose-400/40 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-rose-200">
-                      CRITICAL
+                    <span className="rounded-md bg-rose-500/20 border border-rose-400/40 px-2 py-0.5 text-xs font-semibold text-rose-200">
+                      Critical
                     </span>
                   )}
                 </div>
-                <h3 className="mt-1.5 text-base font-bold text-white truncate">
+                <h3 className="mt-1.5 text-base font-semibold text-white truncate">
                   {slot.field_name}
                 </h3>
-                <p className="mt-0.5 text-[11.5px] text-slate-300 font-num truncate">
+                <p className="mt-0.5 text-xs text-slate-300 font-num truncate">
                   {slot.source_file}
                   {slot.printed_folio !== null ? ` · Folio ${slot.printed_folio}` : ""}
                   {slot.pdf_page !== null ? ` · PDF p.${slot.pdf_page}` : ""}
@@ -89,7 +89,7 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
                 type="button"
                 onClick={onClose}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
-                aria-label="Close evidence drawer"
+                aria-label="Close evidence lightbox"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -97,22 +97,21 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {/* Comparison Row */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5">
-                  <p className="text-[10.5px] font-mono uppercase tracking-wider text-slate-400">
+                  <p className="text-xs font-medium text-slate-400">
                     State &amp; Validation
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <SlotStateBadge state={slot.state} />
-                    <span className="rounded-md bg-white/[0.06] border border-white/[0.1] px-1.5 py-0.5 text-[10px] font-mono text-slate-200">
+                    <span className="rounded-md bg-white/[0.06] border border-white/[0.1] px-2 py-0.5 text-xs font-mono text-slate-200">
                       {slot.validation_status}
                     </span>
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5">
-                  <p className="text-[10.5px] font-mono uppercase tracking-wider text-slate-400">
+                  <p className="text-xs font-medium text-slate-400">
                     Raw Source Token
                   </p>
                   <p
@@ -126,8 +125,8 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
                 </div>
 
                 <div className="rounded-xl border border-indigo-400/25 bg-indigo-500/[0.08] p-3.5">
-                  <p className="text-[10.5px] font-mono uppercase tracking-wider text-indigo-300">
-                    Normalized Decimal
+                  <p className="text-xs font-medium text-indigo-300">
+                    Normalized 28-Digit Decimal
                   </p>
                   <p className="mt-1.5 text-sm font-num font-bold text-indigo-200 break-words">
                     {slot.decimal_value !== null
@@ -141,11 +140,10 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
                 </div>
               </div>
 
-              {/* Calibration & Cross-Method Chips */}
               <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-100">
+                    <span className="text-xs font-semibold text-slate-100">
                       Empirical Confidence Calibration
                     </span>
                     <ConfidenceBucketBadge bucket={slot.confidence_bucket} />
@@ -167,18 +165,18 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
                     style={{ width: `${Math.min(100, Math.max(4, confPct))}%` }}
                   />
                 </div>
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.05] border border-white/[0.1] px-2 py-0.5 text-[10.5px] font-num text-slate-200">
-                    <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                <div className="flex flex-wrap gap-2 pt-0.5 text-xs">
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.05] border border-white/[0.1] px-2.5 py-0.5 font-num text-slate-200">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                     Period: {slot.period}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.05] border border-white/[0.1] px-2 py-0.5 text-[10.5px] font-num text-slate-200">
-                    <FileSearch className="h-3 w-3 text-indigo-400" />
-                    Cross-Method: Digital Parser vs Accounting Identity
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.05] border border-white/[0.1] px-2.5 py-0.5 text-slate-200">
+                    <FileSearch className="h-3.5 w-3.5 text-indigo-400" />
+                    Digital Parser vs Accounting Identity
                   </span>
                   {slot.retrieval_ts && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-400/35 px-2 py-0.5 text-[10.5px] font-num text-amber-300">
-                      T5 Snapshot TS: {slot.retrieval_ts}
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-500/15 border border-amber-400/35 px-2.5 py-0.5 font-num text-amber-300">
+                      Snapshot: {slot.retrieval_ts}
                     </span>
                   )}
                 </div>
@@ -189,7 +187,7 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
                   <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-semibold text-amber-300">
-                      Governance / Domain Caveat
+                      Governance Caveat
                     </p>
                     <p className="mt-0.5 text-amber-100/90">{slot.caveat}</p>
                   </div>
@@ -197,11 +195,11 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
               )}
 
               {/* Lightbox Crop Stage */}
-              <div className="rounded-2xl border border-white/[0.1] bg-[#050914] overflow-hidden">
+              <div className="rounded-2xl border border-white/[0.1] bg-[#04070E] overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 bg-white/[0.03]">
                   <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
                     <Eye className="h-4 w-4 text-indigo-400" />
-                    <span>Archival Bounding-Box Evidence Crop</span>
+                    <span>Archival Folio Bounding-Box Crop</span>
                   </div>
 
                   <div className="inline-flex items-center gap-1 rounded-lg bg-black/40 border border-white/[0.1] p-0.5">
@@ -212,7 +210,7 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
                         type="button"
                         onClick={() => setZoom(z)}
                         className={cn(
-                          "rounded-md px-2 py-0.5 text-[11px] font-num font-semibold transition-colors",
+                          "rounded-md px-2 py-0.5 text-xs font-num font-semibold transition-colors",
                           zoom === z
                             ? "bg-indigo-600 text-white"
                             : "text-slate-400 hover:text-white hover:bg-white/10"
@@ -224,15 +222,15 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
                   </div>
                 </div>
 
-                <div className="p-4 overflow-auto max-h-[480px]">
+                <div className="p-4 overflow-auto max-h-[540px]">
                   {slot.source_tier === "T4" || slot.role_masked ? (
                     <div className="rounded-xl border border-rose-400/35 bg-rose-500/10 p-6 text-center space-y-2">
                       <Lock className="mx-auto h-7 w-7 text-rose-400" />
-                      <p className="text-xs font-bold text-rose-200">
+                      <p className="text-xs font-semibold text-rose-200">
                         T4 Internal Source — Protected by EgressGuard
                       </p>
-                      <p className="text-[11.5px] text-rose-100/80 max-w-md mx-auto">
-                        Visual renders of internal bank policy / CME slides remain strictly on-box and are never exposed on public static crop endpoints.
+                      <p className="text-xs text-rose-100/80 max-w-md mx-auto">
+                        Visual renders of internal bank policy / CME slides remain strictly on-box.
                       </p>
                     </div>
                   ) : imgSrc && !imgError ? (
@@ -258,7 +256,7 @@ export function EvidenceCropDrawer({ slot, onClose }: EvidenceCropDrawerProps) {
                           : "No raster crop URI attached to this slot"}
                       </p>
                       {imgSrc && (
-                        <p className="text-[10.5px] font-mono text-slate-400 break-all">
+                        <p className="text-xs font-mono text-slate-400 break-all">
                           {imgSrc}
                         </p>
                       )}

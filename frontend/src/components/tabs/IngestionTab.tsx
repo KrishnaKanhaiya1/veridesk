@@ -76,6 +76,27 @@ function inferAutoTag(name: string): {
   return { tag: "Offer Document (T1)", defaultConf: "PUBLIC" };
 }
 
+function humanizeDocType(docType: string): string {
+  const map: Record<string, string> = {
+    RHP: "RHP",
+    ANCHOR_LETTER: "Anchor Letter",
+    ANCHOR_INTIMATION: "Anchor Letter",
+    NSE_POSTANCHOR: "NSE Params",
+    RATING_RATIONALE: "Rating Rationale",
+    CREDIT_RATING: "Credit Rating",
+    PRICE_BAND_AD_LO: "Price Band (LO)",
+    PRICE_BAND_AD_HI: "Price Band (HI)",
+    INVESTMENT_POLICY: "Investment Policy",
+    CME_SUMMARY: "CME Summary",
+    CME_PPTX: "CME Summary",
+  };
+  if (map[docType]) return map[docType];
+  return docType
+    .replace(/_/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function IngestionTab({
   deal,
   role,
@@ -310,49 +331,49 @@ export function IngestionTab({
 
   return (
     <div className="space-y-4">
-      {/* Row 1: Upload Zone + Dual-Firewall Architecture */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      {/* Row 1: Asymmetric 12-Col Bento — Dropzone (5) + Dual-Firewall Blueprint (7) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Multi-File Dropzone */}
         <form
           onSubmit={handleIngestSubmit}
           className={cn(
-            "surface-card rounded-2xl p-5 xl:col-span-5 flex flex-col justify-between gap-4",
+            "surface-card rounded-2xl p-5 lg:col-span-5 flex flex-col justify-between gap-4",
             uploadFocused && "ring-2 ring-indigo-400 border-indigo-400/70"
           )}
         >
-          <div>
-            <div className="flex items-start justify-between gap-2">
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-[13.5px] font-bold vd-text flex items-center gap-2">
-                  <UploadCloud className="h-4 w-4 text-indigo-400 stroke-[1.75]" />
-                  Multi-File Deal Pack Ingestor
+                <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
+                  <UploadCloud className="h-4 w-4 vd-accent stroke-[1.6]" />
+                  Deal Pack Ingestor
                 </h2>
-                <p className="text-[11.5px] vd-muted mt-0.5">
-                  Auto-tags RHP, Anchor, Rating, CME &amp; Policy files with SHA-256 checksums.
+                <p className="text-xs vd-muted mt-0.5">
+                  Auto-classifies RHP, Anchor, Rating, CME &amp; Policy with SHA-256.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleLoadQuickJson}
-                className="rounded-lg surface-sub px-2.5 py-1 text-[11px] font-semibold vd-text-2 hover:border-indigo-400/50 hover:vd-text transition-colors whitespace-nowrap shrink-0"
+                className="rounded-lg surface-sub-interactive px-2.5 py-1.5 text-xs font-medium vd-text-2 hover:vd-text whitespace-nowrap shrink-0"
               >
-                Load Sample JSON
+                Sample JSON
               </button>
             </div>
 
-            {/* Default Confidentiality Zone */}
-            <div className="mt-3 flex items-center justify-between rounded-xl surface-sub px-3 py-2">
-              <span className="text-[11px] font-semibold vd-muted">
-                Default Zone
+            {/* Confidentiality Zone Selector */}
+            <div className="flex items-center justify-between rounded-xl surface-sub px-3 py-2">
+              <span className="text-xs font-medium vd-muted">
+                Default Confidentiality
               </span>
-              <div className="inline-flex rounded-lg bg-black/20 p-0.5 border border-[var(--vd-border)]">
+              <div className="inline-flex rounded-lg border border-[var(--vd-border)] p-0.5" style={{ background: "var(--vd-pill-track)" }}>
                 {(["PUBLIC", "LOCAL_RESTRICTED"] as const).map((mode) => (
                   <button
                     key={mode}
                     type="button"
                     onClick={() => setDefaultConfMode(mode)}
                     className={cn(
-                      "rounded-md px-2 py-0.5 text-[10.5px] font-mono font-semibold transition-colors",
+                      "rounded-md px-2.5 py-0.5 text-xs font-medium transition-colors",
                       defaultConfMode === mode
                         ? mode === "LOCAL_RESTRICTED"
                           ? "bg-rose-600 text-white"
@@ -360,13 +381,13 @@ export function IngestionTab({
                         : "vd-muted hover:vd-text"
                     )}
                   >
-                    {mode}
+                    {mode === "LOCAL_RESTRICTED" ? "LOCAL" : "PUBLIC"}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Dropzone */}
+            {/* Glass Dropzone */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -380,10 +401,10 @@ export function IngestionTab({
               }}
               onClick={() => fileInputRef.current?.click()}
               className={cn(
-                "mt-3 rounded-2xl border-2 border-dashed p-5 text-center cursor-pointer transition-all",
+                "rounded-2xl border border-dashed px-4 py-6 text-center cursor-pointer transition-all",
                 dragging
-                  ? "border-indigo-400 bg-indigo-500/12"
-                  : "border-[var(--vd-border-strong)] bg-[var(--vd-surface-2)] hover:border-indigo-400/55"
+                  ? "border-indigo-400 bg-[var(--vd-accent-soft)]"
+                  : "border-[var(--vd-border-strong)] surface-sub hover:border-indigo-400/55"
               )}
             >
               <input
@@ -394,26 +415,28 @@ export function IngestionTab({
                 className="hidden"
                 onChange={(e) => handleFilesAdded(e.target.files)}
               />
-              <FileCheck2 className="mx-auto h-7 w-7 text-indigo-400 stroke-[1.5]" />
-              <p className="mt-2 text-[12.5px] font-semibold vd-text">
-                Drop RHP / Anchor / Rating PDFs, CME .pptx, or JSON
+              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--vd-accent-soft)] border border-[var(--vd-accent-border)]">
+                <FileCheck2 className="h-5 w-5 vd-accent stroke-[1.5]" />
+              </div>
+              <p className="mt-2.5 text-xs font-semibold vd-text">
+                Drop RHP, Anchor, Rating PDFs, CME .pptx, or JSON
               </p>
-              <p className="mt-0.5 text-[11px] vd-muted">
-                Restricted sources stay strictly on-box behind EgressGuard
+              <p className="mt-0.5 text-xs vd-muted">
+                Restricted sources stay on-box behind EgressGuard
               </p>
             </div>
 
             {/* Queued Files */}
             {queued.length > 0 && (
-              <div className="mt-3 space-y-1.5 max-h-32 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
                 {queued.map((q) => (
                   <div
                     key={q.id}
-                    className="flex items-center justify-between gap-2 rounded-xl surface-sub px-2.5 py-1.5 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl surface-sub px-3 py-1.5 text-xs"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium vd-text">{q.file.name}</p>
-                      <p className="text-[10.5px] font-num vd-muted">
+                      <p className="text-xs font-num vd-muted">
                         {q.autoTag} · {(q.file.size / 1024).toFixed(1)} KB
                       </p>
                     </div>
@@ -421,18 +444,18 @@ export function IngestionTab({
                       type="button"
                       onClick={() => toggleFileConf(q.id)}
                       className={cn(
-                        "rounded-md border px-1.5 py-0.5 text-[10px] font-mono font-semibold",
+                        "rounded-md border px-2 py-0.5 text-xs font-medium",
                         q.confidentiality === "LOCAL_RESTRICTED"
-                          ? "bg-rose-500/15 text-rose-400 border-rose-400/35"
-                          : "bg-emerald-500/15 text-emerald-400 border-emerald-400/35"
+                          ? "bg-[var(--vd-rose-soft)] vd-rose border-[var(--vd-rose-border)]"
+                          : "bg-[var(--vd-emerald-soft)] vd-emerald border-[var(--vd-emerald-border)]"
                       )}
                     >
-                      {q.confidentiality}
+                      {q.confidentiality === "LOCAL_RESTRICTED" ? "LOCAL" : "PUBLIC"}
                     </button>
                     <button
                       type="button"
                       onClick={() => removeQueued(q.id)}
-                      className="vd-dim hover:text-rose-400 p-0.5"
+                      className="vd-dim hover:vd-rose p-0.5"
                       aria-label="Remove queued file"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -442,20 +465,20 @@ export function IngestionTab({
               </div>
             )}
 
-            {/* Profile + SEBI Issue Route + Metadata */}
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {/* Profile + SEBI Issue Route + Inputs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[10.5px] font-semibold uppercase tracking-wider vd-muted">
+                <label className="block text-xs font-medium vd-muted mb-1">
                   Deal Profile
                 </label>
-                <div className="mt-1 grid grid-cols-2 rounded-lg surface-sub p-0.5">
+                <div className="grid grid-cols-2 rounded-lg surface-sub p-0.5">
                   {(["MAINBOARD", "SME"] as DealProfile[]).map((pf) => (
                     <button
                       key={pf}
                       type="button"
                       onClick={() => setDealProfile(pf)}
                       className={cn(
-                        "rounded-md py-1 text-[10.5px] font-semibold transition-colors",
+                        "rounded-md py-1 text-xs font-medium transition-colors",
                         dealProfile === pf
                           ? "bg-indigo-600 text-white"
                           : "vd-muted hover:vd-text"
@@ -468,14 +491,14 @@ export function IngestionTab({
               </div>
 
               <div>
-                <label className="block text-[10.5px] font-semibold uppercase tracking-wider vd-muted">
+                <label className="block text-xs font-medium vd-muted mb-1">
                   SEBI Issue Route
                 </label>
-                <div className="mt-1 grid grid-cols-2 rounded-lg surface-sub p-0.5">
+                <div className="grid grid-cols-2 rounded-lg surface-sub p-0.5">
                   {(
                     [
-                      { id: "REG_6_1", label: "6(1) · 50/15/35" },
-                      { id: "REG_6_2", label: "6(2) · 75/15/10" },
+                      { id: "REG_6_1", label: "Reg 6(1)" },
+                      { id: "REG_6_2", label: "Reg 6(2)" },
                     ] as const
                   ).map((rt) => (
                     <button
@@ -483,7 +506,7 @@ export function IngestionTab({
                       type="button"
                       onClick={() => setIssueRoute(rt.id)}
                       className={cn(
-                        "rounded-md py-1 text-[10.5px] font-num font-semibold transition-colors",
+                        "rounded-md py-1 text-xs font-medium transition-colors",
                         issueRoute === rt.id
                           ? "bg-violet-600 text-white"
                           : "vd-muted hover:vd-text"
@@ -496,48 +519,48 @@ export function IngestionTab({
               </div>
 
               <div>
-                <label className="block text-[10.5px] font-semibold uppercase tracking-wider vd-muted">
-                  Issuer Name (Optional)
+                <label className="block text-xs font-medium vd-muted mb-1">
+                  Issuer Name
                 </label>
                 <input
                   type="text"
                   value={dealName}
                   onChange={(e) => setDealName(e.target.value)}
                   placeholder="Auto-parsed from RHP"
-                  className="mt-1 w-full rounded-lg vd-input px-2.5 py-1.5 text-xs"
+                  className="w-full rounded-lg vd-input px-3 py-1.5 text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-[10.5px] font-semibold uppercase tracking-wider vd-muted">
+                <label className="block text-xs font-medium vd-muted mb-1">
                   Proposed Bid (₹ Cr)
                 </label>
                 <input
                   type="text"
                   value={proposedBidCr}
                   onChange={(e) => setProposedBidCr(e.target.value)}
-                  className="mt-1 w-full rounded-lg vd-input px-2.5 py-1.5 text-xs font-num"
+                  className="w-full rounded-lg vd-input px-3 py-1.5 text-xs font-num"
                 />
               </div>
             </div>
 
             {snapshotJson.trim().length > 0 && (
-              <div className="mt-2.5">
-                <div className="flex items-center justify-between text-[10.5px] font-mono vd-muted">
-                  <span>Structured JSON Deal Pack Attached</span>
+              <div>
+                <div className="flex items-center justify-between text-xs vd-muted mb-1">
+                  <span className="font-medium">Staged JSON Snapshot</span>
                   <button
                     type="button"
                     onClick={() => setSnapshotJson("")}
-                    className="text-rose-400 hover:underline"
+                    className="vd-rose hover:underline"
                   >
-                    Clear JSON
+                    Clear
                   </button>
                 </div>
                 <textarea
                   rows={3}
                   value={snapshotJson}
                   onChange={(e) => setSnapshotJson(e.target.value)}
-                  className="mt-1 w-full rounded-lg vd-input p-2 font-mono text-[10.5px]"
+                  className="w-full rounded-lg vd-input p-2.5 font-mono text-xs"
                 />
               </div>
             )}
@@ -546,9 +569,9 @@ export function IngestionTab({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-[12.5px] font-semibold text-white shadow-[0_8px_24px_-8px_rgba(99,102,241,0.65)] hover:brightness-110 disabled:opacity-60 transition-all flex items-center justify-center gap-2"
+            className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-[0_10px_28px_-10px_rgba(99,102,241,0.7)] hover:brightness-110 disabled:opacity-60 transition-all flex items-center justify-center gap-2"
           >
-            <UploadCloud className="h-4 w-4" />
+            <UploadCloud className="h-4 w-4 stroke-[1.75]" />
             <span>
               {submitting
                 ? "Running Ingestion & 28-Digit DAG..."
@@ -557,114 +580,148 @@ export function IngestionTab({
           </button>
         </form>
 
-        {/* Dual-Firewall Architecture Diagram */}
-        <div className="surface-card rounded-2xl p-5 xl:col-span-7 flex flex-col justify-between gap-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
+        {/* Architectural Dual-Firewall Blueprint */}
+        <div className="surface-card rounded-2xl p-5 lg:col-span-7 flex flex-col justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-[13.5px] font-bold vd-text flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-emerald-400 stroke-[1.75]" />
-                Dual-Firewall Architecture &amp; Privacy Boundary
+              <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 vd-emerald stroke-[1.6]" />
+                Dual-Firewall Architecture Blueprint
               </h2>
-              <p className="text-[11.5px] vd-muted mt-0.5">
-                Firewall 1 decouples AI extraction from Decimal math; Firewall 2 blocks restricted egress.
+              <p className="text-xs vd-muted mt-0.5">
+                Decouples public AI extraction from local 28-digit Decimal math &amp; bank data.
               </p>
             </div>
             <button
               type="button"
               onClick={handleOpenRegistry}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-400/35 bg-indigo-500/12 px-3 py-1.5 text-[11.5px] font-semibold text-indigo-300 hover:bg-indigo-500/20 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--vd-accent-border)] bg-[var(--vd-accent-soft)] px-3 py-1.5 text-xs font-medium vd-accent hover:brightness-110 transition-all shrink-0"
             >
-              <Cpu className="h-3.5 w-3.5" />
+              <Cpu className="h-3.5 w-3.5 stroke-[1.75]" />
               <span>Model &amp; API Registry</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 items-stretch flex-1">
             {/* PUBLIC ZONE */}
-            <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.06] p-4 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 text-[10.5px] font-mono font-bold text-emerald-300">
-                    <Network className="h-3 w-3" />
-                    PUBLIC ZONE
+            <div className="rounded-2xl border border-[var(--vd-emerald-border)] bg-[var(--vd-emerald-soft)] p-4 flex flex-col justify-between gap-3">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--vd-emerald-border)] surface-inset px-2 py-0.5 text-xs font-semibold vd-emerald">
+                    <Network className="h-3.5 w-3.5 stroke-[1.6]" />
+                    PUBLIC AI
                   </span>
-                  <span className="font-num text-[11.5px] font-semibold text-emerald-300">
+                  <span className="font-num text-xs font-semibold vd-emerald">
                     {publicDocs.length} doc{publicDocs.length === 1 ? "" : "s"}
                   </span>
                 </div>
-                <h3 className="mt-3 text-[12.5px] font-bold vd-text flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
-                  Optional AI Extraction &amp; Narrative
-                </h3>
-                <p className="mt-1.5 text-[11.5px] leading-relaxed vd-text-2">
-                  Swappable OpenRouter / Groq adapter strictly bounded to PUBLIC filings (RHP, Anchor, Rating, NSE). Every digit is validated by{" "}
-                  <code className="font-mono text-[10.5px] rounded surface-sub px-1 py-0.2 text-indigo-300">
-                    NumericLinter
-                  </code>
-                  .
-                </p>
+
+                <div>
+                  <h3 className="text-sm font-semibold vd-text flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4 vd-accent shrink-0 stroke-[1.6]" />
+                    Extraction &amp; Narrative
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed vd-text-2">
+                    Swappable LLM adapter strictly scoped to public filings. Zero unverified digits pass{" "}
+                    <code className="font-mono text-xs rounded surface-inset px-1 py-0.5 vd-accent">
+                      NumericLinter
+                    </code>
+                    .
+                  </p>
+                  <ul className="mt-2.5 space-y-1 text-xs vd-muted">
+                    <li className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      Structured table &amp; prose extraction
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      Citation-tagged narrative drafting
+                    </li>
+                  </ul>
+                </div>
               </div>
-              <div className="mt-3 pt-2.5 border-t border-emerald-400/20 flex flex-wrap gap-1.5">
-                {publicDocs.slice(0, 4).map((d) => (
+
+              <div className="pt-3 border-t border-[var(--vd-emerald-border)] flex flex-wrap gap-1.5">
+                {publicDocs.map((d) => (
                   <span
                     key={d.doc_id}
-                    className="rounded-md surface-sub px-2 py-0.5 text-[10.5px] font-mono vd-text-2 truncate max-w-[165px]"
+                    className="inline-flex items-center gap-1.5 rounded-md surface-inset px-2 py-0.5 text-xs vd-text-2 whitespace-nowrap"
                   >
-                    [{d.source_tier}] {d.doc_type}
+                    <span className="font-mono vd-emerald font-semibold">
+                      {d.source_tier}
+                    </span>
+                    <span>{humanizeDocType(d.doc_type)}</span>
                   </span>
                 ))}
               </div>
             </div>
 
-            {/* Glowing Crimson EgressGuard Laser Divider */}
-            <div className="flex md:flex-col items-center justify-center py-2 md:py-0 px-1 relative min-w-[92px]">
-              <div className="hidden md:block w-[2px] h-full egress-laser rounded-full shadow-[0_0_16px_rgba(244,63,94,0.65)]" />
-              <div className="md:hidden h-[2px] w-full bg-gradient-to-r from-rose-500/20 via-rose-500 to-rose-500/20 rounded-full" />
-              <motion.div
-                animate={{ scale: [1, 1.04, 1] }}
-                transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-                className="md:absolute z-10 flex flex-col items-center justify-center rounded-xl bg-rose-600 text-white px-2.5 py-2 shadow-[0_0_24px_rgba(225,29,72,0.55)] border border-rose-300/60"
-                title="EgressGuard Firewall: 0 restricted bytes transmitted externally"
-              >
-                <ShieldAlert className="h-4 w-4" />
-                <span className="mt-0.5 text-[9px] font-mono font-bold tracking-wider uppercase whitespace-nowrap">
+            {/* Vertical Animated EgressGuard Laser Boundary */}
+            <div className="flex md:flex-col items-center justify-center relative py-2 md:py-0 min-w-[96px]">
+              <div className="hidden md:block w-[2px] h-full egress-laser rounded-full shadow-[0_0_18px_rgba(244,63,94,0.55)]" />
+              <div className="md:hidden h-[2px] w-full bg-gradient-to-r from-emerald-500/40 via-rose-500 to-emerald-500/40 rounded-full" />
+              <div className="md:absolute z-10 flex flex-col items-center justify-center rounded-xl border border-rose-400/60 bg-rose-600 px-3 py-2.5 text-white shadow-[0_0_28px_rgba(225,29,72,0.45)]">
+                <ShieldAlert className="h-4 w-4 stroke-[1.75]" />
+                <span className="mt-1 text-xs font-semibold tracking-tight whitespace-nowrap">
                   EgressGuard
                 </span>
-              </motion.div>
+                <span className="text-xs font-num text-rose-100 whitespace-nowrap">
+                  0B Out
+                </span>
+              </div>
             </div>
 
-            {/* LOCAL BANK VPC ZONE */}
-            <div className="rounded-2xl border border-rose-400/25 bg-rose-500/[0.06] p-4 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-500/15 border border-rose-400/30 px-2 py-0.5 text-[10.5px] font-mono font-bold text-rose-300">
-                    <Lock className="h-3 w-3" />
-                    LOCAL BANK VPC
+            {/* LOCAL RESTRICTED ZONE */}
+            <div className="rounded-2xl border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] p-4 flex flex-col justify-between gap-3">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--vd-rose-border)] surface-inset px-2 py-0.5 text-xs font-semibold vd-rose">
+                    <Lock className="h-3.5 w-3.5 stroke-[1.6]" />
+                    LOCAL VPC
                   </span>
-                  <span className="font-num text-[11.5px] font-semibold text-rose-300">
-                    0 B egress
+                  <span className="font-num text-xs font-semibold vd-rose">
+                    {restrictedDocs.length} restricted
                   </span>
                 </div>
-                <h3 className="mt-3 text-[12.5px] font-bold vd-text flex items-center gap-1.5">
-                  <Server className="h-3.5 w-3.5 text-violet-400" />
-                  Deterministic Math, Policy &amp; Ledger
-                </h3>
-                <p className="mt-1.5 text-[11.5px] leading-relaxed vd-text-2">
-                  Internal Policy PDFs, CME <code className="font-mono text-[10.5px] rounded surface-sub px-1 py-0.2 text-rose-300">.pptx</code>, 28-digit DecimalDAG, and trigger-locked SQLite WAL audit chain execute strictly inside the bank boundary.
-                </p>
+
+                <div>
+                  <h3 className="text-sm font-semibold vd-text flex items-center gap-1.5">
+                    <Server className="h-4 w-4 vd-violet shrink-0 stroke-[1.6]" />
+                    Decimal DAG &amp; SQLite WAL
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed vd-text-2">
+                    Internal Policy PDFs, CME decks, 28-digit DecimalDAG, and trigger-locked SQLite WAL audit chain run exclusively on-box.
+                  </p>
+                  <ul className="mt-2.5 space-y-1 text-xs vd-muted">
+                    <li className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 rounded-full bg-rose-400 shrink-0" />
+                      Decimal(28) DAG &amp; PolicyConfig limits
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 rounded-full bg-rose-400 shrink-0" />
+                      Trigger-locked SQLite WAL + SHA-256
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 rounded-full bg-rose-400 shrink-0" />
+                      RBAC masking for T4 capital base
+                    </li>
+                  </ul>
+                </div>
               </div>
-              <div className="mt-3 pt-2.5 border-t border-rose-400/20 flex flex-wrap gap-1.5">
+
+              <div className="pt-3 border-t border-[var(--vd-rose-border)] flex flex-wrap gap-1.5">
                 {restrictedDocs.length > 0 ? (
                   restrictedDocs.map((d) => (
                     <span
                       key={d.doc_id}
-                      className="rounded-md bg-rose-500/10 border border-rose-400/30 px-2 py-0.5 text-[10.5px] font-mono text-rose-300 truncate max-w-[175px]"
+                      className="inline-flex items-center gap-1.5 rounded-md surface-inset px-2 py-0.5 text-xs vd-rose whitespace-nowrap"
                     >
-                      [{d.source_tier}] {d.doc_type}
+                      <span className="font-mono font-semibold">{d.source_tier}</span>
+                      <span>{humanizeDocType(d.doc_type)}</span>
                     </span>
                   ))
                 ) : (
-                  <span className="rounded-md surface-sub px-2 py-0.5 text-[10.5px] font-mono vd-muted">
+                  <span className="rounded-md surface-inset px-2 py-0.5 text-xs vd-muted">
                     Local PolicyConfig + SQLite WAL Active
                   </span>
                 )}
@@ -672,18 +729,15 @@ export function IngestionTab({
             </div>
           </div>
 
-          {/* Telemetry Footer */}
-          <div className="rounded-xl bg-black/35 border border-[var(--vd-border)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-num">
-            <span className="flex items-center gap-2 vd-text-2">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-              <span>
-                EgressGuard:{" "}
-                <strong className="text-emerald-400 font-semibold">
-                  0 restricted bytes transmitted externally
-                </strong>
+          {/* Live Boundary Telemetry Footer */}
+          <div className="rounded-xl surface-inset px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-num">
+            <span className="inline-flex items-center gap-2 vd-text-2">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]" />
+              <span className="font-semibold vd-emerald">
+                0 Restricted Bytes Sent Externally
               </span>
             </span>
-            <span className="vd-muted font-mono text-[11px]">
+            <span className="font-mono text-xs vd-muted">
               {rhpDoc
                 ? `TOC Offset +${rhpDoc.toc_page_offset} (pdf_page = folio + ${rhpDoc.toc_page_offset})`
                 : `Active Profile: ${deal.deal_profile}`}
@@ -692,99 +746,94 @@ export function IngestionTab({
         </div>
       </div>
 
-      {/* Row 2: Document Registry */}
+      {/* Row 2: Document Registry Ledger */}
       <div className="surface-card rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--vd-border)] flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-[13.5px] font-bold vd-text flex items-center gap-2">
-              <Database className="h-4 w-4 text-indigo-400 stroke-[1.75]" />
-              Document Registry &amp; Cryptographic Checksums
+            <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
+              <Database className="h-4 w-4 vd-accent stroke-[1.6]" />
+              Document Registry &amp; SHA-256 Checksums
             </h2>
-            <p className="text-[11.5px] vd-muted mt-0.5">
-              6-tier authority hierarchy (T1 highest) with SHA-256 verification and calibrated folio offsets.
+            <p className="text-xs vd-muted mt-0.5">
+              6-tier authority hierarchy (T1 highest) with calibrated folio offsets.
             </p>
           </div>
-          <span className="rounded-lg surface-sub px-2.5 py-1 text-[11.5px] font-num font-semibold vd-text-2">
+          <span className="rounded-lg surface-sub px-2.5 py-1 text-xs font-num font-medium vd-text-2">
             {deal.document_registry.length} Registered Sources
           </span>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="surface-sub border-b border-[var(--vd-border)] text-[10.5px] font-mono uppercase tracking-wider vd-muted">
+              <tr className="vd-thead border-b border-[var(--vd-border)] font-medium vd-muted">
                 <th className="py-2.5 px-4">Tier</th>
                 <th className="py-2.5 px-4">Document &amp; Type</th>
                 <th className="py-2.5 px-4">Owner &amp; Date</th>
                 <th className="py-2.5 px-4">Confidentiality</th>
                 <th className="py-2.5 px-4">Pages / TOC</th>
-                <th className="py-2.5 px-4">SHA-256 Prefix</th>
+                <th className="py-2.5 px-4">SHA-256 Checksum</th>
                 <th className="py-2.5 px-4">Ingested (UTC)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--vd-border)] text-xs">
+            <tbody className="divide-y divide-[var(--vd-border-soft)]">
               {deal.document_registry.map((doc) => (
                 <tr
                   key={doc.doc_id}
                   className="hover:bg-[var(--vd-surface-hover)] transition-colors"
                 >
-                  <td className="py-2.5 px-4 align-middle">
+                  <td className="py-3 px-4 align-middle">
                     <TierBadge tier={doc.source_tier} />
                   </td>
-                  <td className="py-2.5 px-4 align-middle">
-                    <div className="flex items-center gap-2">
-                      <FileText className="h-3.5 w-3.5 vd-dim shrink-0" />
+                  <td className="py-3 px-4 align-middle">
+                    <div className="flex items-center gap-2.5">
+                      <FileText className="h-4 w-4 vd-dim shrink-0 stroke-[1.5]" />
                       <div>
                         <p className="font-semibold vd-text">{doc.file_name}</p>
-                        <p className="text-[11px] font-mono vd-muted">
-                          {doc.doc_type}
-                          {doc.is_scanned ? " · SCANNED_OCR" : " · DIGITAL"}
+                        <p className="text-xs vd-muted">
+                          {doc.doc_type} · {doc.is_scanned ? "Scanned OCR" : "Digital"}
                         </p>
                       </div>
                     </div>
                   </td>
-                  <td className="py-2.5 px-4 align-middle">
+                  <td className="py-3 px-4 align-middle">
                     <p
                       className={cn(
                         "font-medium",
-                        doc.role_masked
-                          ? "font-mono text-amber-400"
-                          : "vd-text-2"
+                        doc.role_masked ? "font-mono vd-amber" : "vd-text-2"
                       )}
                     >
                       {doc.source_owner}
                     </p>
-                    <p className="text-[11px] font-num vd-muted">
-                      {doc.version_or_date}
-                    </p>
+                    <p className="text-xs font-num vd-muted">{doc.version_or_date}</p>
                   </td>
-                  <td className="py-2.5 px-4 align-middle">
+                  <td className="py-3 px-4 align-middle">
                     <ConfidentialityBadge level={doc.confidentiality} />
                   </td>
-                  <td className="py-2.5 px-4 align-middle font-num text-[11.5px] vd-text-2 whitespace-nowrap">
+                  <td className="py-3 px-4 align-middle font-num vd-text-2 whitespace-nowrap">
                     <span>{doc.page_count} pp</span>
                     {doc.toc_page_offset > 0 && (
-                      <span className="ml-1.5 rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-indigo-300 border border-indigo-400/30">
+                      <span className="ml-2 rounded-md border border-[var(--vd-accent-border)] bg-[var(--vd-accent-soft)] px-1.5 py-0.5 font-mono text-xs font-medium vd-accent">
                         +{doc.toc_page_offset} TOC
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 px-4 align-middle">
+                  <td className="py-3 px-4 align-middle">
                     <button
                       type="button"
                       onClick={() => copyChecksum(doc.doc_id, doc.sha256_checksum)}
-                      className="inline-flex items-center gap-1.5 rounded-lg surface-sub px-2 py-1 font-mono text-[11px] vd-text-2 hover:border-indigo-400/45 transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-lg surface-sub-interactive px-2.5 py-1 font-mono text-xs vd-text-2"
                       title="Copy full SHA-256 checksum"
                     >
-                      <span>{doc.sha256_checksum.slice(0, 14)}...</span>
+                      <span>{doc.sha256_checksum.slice(0, 14)}…</span>
                       {copiedId === doc.doc_id ? (
-                        <Check className="h-3 w-3 text-emerald-400" />
+                        <Check className="h-3.5 w-3.5 vd-emerald" />
                       ) : (
-                        <Copy className="h-3 w-3 vd-dim" />
+                        <Copy className="h-3.5 w-3.5 vd-dim" />
                       )}
                     </button>
                   </td>
-                  <td className="py-2.5 px-4 align-middle font-num text-[11px] vd-muted whitespace-nowrap">
+                  <td className="py-3 px-4 align-middle font-num vd-muted whitespace-nowrap">
                     {doc.ingestion_ts}
                   </td>
                 </tr>
@@ -794,10 +843,10 @@ export function IngestionTab({
         </div>
       </div>
 
-      {/* Dark-Glass Model & API Registry Modal */}
+      {/* Model & API Registry Modal */}
       <AnimatePresence>
         {registryOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[75] flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -806,29 +855,29 @@ export function IngestionTab({
               className="absolute inset-0 bg-black/70 backdrop-blur-sm"
             />
             <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              initial={{ opacity: 0, scale: 0.97, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              className="relative z-10 w-full max-w-4xl max-h-[85vh] flex flex-col rounded-2xl border border-white/[0.14] bg-[#0B1120] shadow-2xl overflow-hidden text-slate-100"
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-10 w-full max-w-4xl max-h-[85vh] flex flex-col rounded-2xl border border-[var(--vd-border-strong)] bg-[var(--vd-surface-solid)] shadow-2xl overflow-hidden"
             >
-              <div className="border-b border-white/[0.08] px-5 py-4 flex items-center justify-between bg-white/[0.02]">
+              <div className="border-b border-[var(--vd-border)] px-5 py-4 flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-bold flex items-center gap-2 text-white">
-                    <Cpu className="h-4 w-4 text-indigo-400" />
+                  <h3 className="text-sm font-semibold flex items-center gap-2 vd-text">
+                    <Cpu className="h-4 w-4 vd-accent" />
                     Model, API, Library &amp; Dataset Registry
                   </h3>
-                  <p className="text-[11.5px] text-slate-400 mt-0.5">
-                    Live governance manifest (
-                    <code className="font-mono text-indigo-300">
+                  <p className="text-xs vd-muted mt-0.5">
+                    Live governance manifest from{" "}
+                    <code className="font-mono vd-accent">
                       GET /api/governance/model-registry
                     </code>
-                    ) enforcing confidentiality ceilings.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setRegistryOpen(false)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                  className="rounded-lg p-1.5 vd-muted hover:bg-[var(--vd-surface-hover)] hover:vd-text"
                   aria-label="Close modal"
                 >
                   <X className="h-4 w-4" />
@@ -837,28 +886,25 @@ export function IngestionTab({
 
               <div className="p-5 overflow-y-auto space-y-4">
                 {registryLoading ? (
-                  <p className="text-xs text-slate-400">
-                    Loading governance manifest...
-                  </p>
+                  <p className="text-xs vd-muted">Loading governance manifest...</p>
                 ) : registryData ? (
                   <>
-                    <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-emerald-300">
-                        EgressGuard: {registryData.privacy_boundary.egress_guard} · External LLM Ceiling:{" "}
-                        <span className="font-mono text-emerald-200">
+                    <div className="rounded-xl border border-[var(--vd-emerald-border)] bg-[var(--vd-emerald-soft)] p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold vd-emerald">
+                        EgressGuard: {registryData.privacy_boundary.egress_guard} · Ceiling:{" "}
+                        <span className="font-mono">
                           {registryData.privacy_boundary.external_llm_allowed_ceiling}
                         </span>
                       </span>
-                      <span className="font-mono text-[11px] text-rose-300">
-                        Restricted:{" "}
-                        {registryData.privacy_boundary.restricted_tiers.join(", ")}
+                      <span className="font-mono text-xs vd-rose">
+                        Restricted: {registryData.privacy_boundary.restricted_tiers.join(", ")}
                       </span>
                     </div>
 
-                    <div className="overflow-x-auto border border-white/[0.1] rounded-xl">
+                    <div className="overflow-x-auto border border-[var(--vd-border)] rounded-xl">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="bg-white/[0.04] border-b border-white/[0.08] text-[10.5px] font-mono uppercase text-slate-400">
+                          <tr className="vd-thead border-b border-[var(--vd-border)] font-medium vd-muted">
                             <th className="py-2.5 px-3">Component</th>
                             <th className="py-2.5 px-3">Kind</th>
                             <th className="py-2.5 px-3">Locality</th>
@@ -866,30 +912,28 @@ export function IngestionTab({
                             <th className="py-2.5 px-3">Purpose</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/[0.06]">
+                        <tbody className="divide-y divide-[var(--vd-border-soft)]">
                           {registryData.entries.map((entry) => (
                             <tr
                               key={entry.component_id}
-                              className="hover:bg-white/[0.03]"
+                              className="hover:bg-[var(--vd-surface-hover)]"
                             >
                               <td className="py-2.5 px-3">
-                                <p className="font-semibold text-slate-100">
-                                  {entry.name}
-                                </p>
-                                <p className="text-[10.5px] font-mono text-slate-400">
+                                <p className="font-semibold vd-text">{entry.name}</p>
+                                <p className="text-xs font-mono vd-muted">
                                   {entry.component_id} · v{entry.version}
                                 </p>
                               </td>
-                              <td className="py-2.5 px-3 font-mono text-[11px] text-slate-300">
+                              <td className="py-2.5 px-3 font-mono text-xs vd-text-2">
                                 {entry.kind}
                               </td>
                               <td className="py-2.5 px-3">
                                 <span
                                   className={cn(
-                                    "rounded-md px-2 py-0.5 text-[10.5px] font-mono font-semibold border whitespace-nowrap",
+                                    "rounded-md px-2 py-0.5 text-xs font-mono font-medium border whitespace-nowrap",
                                     entry.locality === "LOCAL_ONBOX"
-                                      ? "bg-emerald-500/12 text-emerald-300 border-emerald-400/30"
-                                      : "bg-indigo-500/15 text-indigo-300 border-indigo-400/30"
+                                      ? "bg-[var(--vd-emerald-soft)] vd-emerald border-[var(--vd-emerald-border)]"
+                                      : "bg-[var(--vd-accent-soft)] vd-accent border-[var(--vd-accent-border)]"
                                   )}
                                 >
                                   {entry.locality}
@@ -900,9 +944,7 @@ export function IngestionTab({
                                   level={entry.max_confidentiality as Confidentiality}
                                 />
                               </td>
-                              <td className="py-2.5 px-3 text-slate-300">
-                                {entry.purpose}
-                              </td>
+                              <td className="py-2.5 px-3 vd-text-2">{entry.purpose}</td>
                             </tr>
                           ))}
                         </tbody>

@@ -39,24 +39,24 @@ export function CustomRangeSlider({
 
   const accentColors = {
     indigo: {
-      fill: "bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-400",
-      thumb: "border-cyan-300 shadow-[0_0_16px_rgba(99,102,241,0.65)]",
-      badge: "bg-indigo-500/15 text-indigo-200 border-indigo-400/30",
+      fill: "bg-gradient-to-r from-indigo-600 via-indigo-400 to-cyan-400",
+      thumb: "border-cyan-300 shadow-[0_0_0_4px_rgba(99,102,241,0.22),0_0_16px_rgba(99,102,241,0.65)]",
+      badge: "bg-[var(--vd-accent-soft)] vd-accent border-[var(--vd-accent-border)]",
     },
     violet: {
       fill: "bg-gradient-to-r from-violet-600 to-fuchsia-400",
-      thumb: "border-fuchsia-300 shadow-[0_0_16px_rgba(168,85,247,0.6)]",
-      badge: "bg-violet-500/15 text-violet-200 border-violet-400/30",
+      thumb: "border-fuchsia-300 shadow-[0_0_0_4px_rgba(168,85,247,0.22),0_0_16px_rgba(168,85,247,0.6)]",
+      badge: "bg-violet-500/12 vd-violet border-violet-400/35",
     },
     amber: {
       fill: "bg-gradient-to-r from-amber-600 to-amber-400",
-      thumb: "border-amber-300 shadow-[0_0_16px_rgba(245,158,11,0.55)]",
-      badge: "bg-amber-500/15 text-amber-200 border-amber-400/30",
+      thumb: "border-amber-300 shadow-[0_0_0_4px_rgba(245,158,11,0.22),0_0_16px_rgba(245,158,11,0.55)]",
+      badge: "bg-[var(--vd-amber-soft)] vd-amber border-[var(--vd-amber-border)]",
     },
     crimson: {
       fill: "bg-gradient-to-r from-rose-600 to-rose-400",
-      thumb: "border-rose-200 shadow-[0_0_18px_rgba(244,63,94,0.8)]",
-      badge: "bg-rose-500/20 text-rose-200 border-rose-400/45",
+      thumb: "border-rose-200 shadow-[0_0_0_4px_rgba(244,63,94,0.26),0_0_18px_rgba(244,63,94,0.85)]",
+      badge: "bg-[var(--vd-rose-soft)] vd-rose border-[var(--vd-rose-border)]",
     },
   }[accent];
 
@@ -97,7 +97,7 @@ export function CustomRangeSlider({
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold vd-text-2">{label}</span>
         <div
-          className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-num font-bold ${accentColors.badge}`}
+          className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-sm font-num font-bold ${accentColors.badge}`}
         >
           <span>{unitPrefix}</span>
           <input
@@ -118,7 +118,7 @@ export function CustomRangeSlider({
             }}
             className="w-16 bg-transparent text-right outline-none font-num [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           />
-          {unitSuffix && <span className="ml-0.5">{unitSuffix}</span>}
+          {unitSuffix && <span className="ml-0.5 text-xs">{unitSuffix}</span>}
         </div>
       </div>
 
@@ -149,7 +149,7 @@ export function CustomRangeSlider({
           disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
         }`}
       >
-        <div className="relative h-2 w-full rounded-full bg-white/[0.1] overflow-hidden border border-white/[0.06]">
+        <div className="relative h-2 w-full rounded-full bg-slate-500/22 overflow-hidden border border-[var(--vd-border-soft)]">
           <div
             className={`absolute inset-y-0 left-0 rounded-full ${accentColors.fill}`}
             style={{ width: `${pct}%` }}
@@ -161,29 +161,27 @@ export function CustomRangeSlider({
           className="absolute -translate-x-1/2 flex flex-col items-center pointer-events-none"
         >
           {dragging && (
-            <div className="absolute -top-7 rounded-md bg-slate-950 border border-white/15 px-2 py-0.5 text-[11px] font-num font-semibold text-white shadow-xl whitespace-nowrap">
+            <div className="absolute -top-8 rounded-md bg-[var(--vd-surface-solid)] border border-[var(--vd-border-strong)] px-2 py-0.5 text-xs font-num font-semibold vd-text shadow-xl whitespace-nowrap">
               {unitPrefix}
               {clamped.toLocaleString("en-IN")}
               {unitSuffix}
             </div>
           )}
           <div
-            className={`h-4.5 w-4.5 rounded-full bg-[#0B1120] border-2 transition-transform ${
-              dragging ? "scale-115" : "scale-100"
+            className={`h-4 w-4 rounded-full bg-[var(--vd-surface-solid)] border-2 transition-transform ${
+              dragging ? "scale-120" : "scale-100"
             } ${accentColors.thumb}`}
           />
         </div>
       </div>
 
-      <div className="flex items-center justify-between text-[11px] font-num vd-dim">
+      <div className="flex items-center justify-between text-xs font-num vd-dim">
         <span>
           {unitPrefix}
           {min.toLocaleString("en-IN")}
           {unitSuffix}
         </span>
-        {helperText && (
-          <span className="font-sans vd-muted text-[11px]">{helperText}</span>
-        )}
+        {helperText && <span className="font-sans vd-muted">{helperText}</span>}
         <span>
           {unitPrefix}
           {max.toLocaleString("en-IN")}

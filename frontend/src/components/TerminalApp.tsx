@@ -10,12 +10,17 @@ import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { TerminalSkeleton } from "@/components/common/SkeletonCard";
 import { useToast } from "@/components/common/ToastProvider";
+import { AmbientCanvas, AuraVariant } from "@/components/layout/AmbientCanvas";
+import { BootReveal } from "@/components/layout/BootReveal";
 import { CommandHeader } from "@/components/layout/CommandHeader";
+import {
+  CommandPalette,
+  PaletteAction,
+} from "@/components/layout/CommandPalette";
 import {
   GuidedTourOverlay,
   TourCheckpoint,
 } from "@/components/layout/GuidedTourOverlay";
-import { PipelineStepper } from "@/components/layout/PipelineStepper";
 import { AnalyticsPolicyTab } from "@/components/tabs/AnalyticsPolicyTab";
 import { CitedFactsTab } from "@/components/tabs/CitedFactsTab";
 import { ConflictsOverrideTab } from "@/components/tabs/ConflictsOverrideTab";
@@ -24,10 +29,12 @@ import { IngestionTab } from "@/components/tabs/IngestionTab";
 import {
   API_BASE,
   createDemoDeal,
+  exportArtifactUrl,
   fetchDealState,
+  injectConflict,
   simulateBid,
 } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn, deriveLiveExposure } from "@/lib/utils";
 import { DealState, DemoProfile, TabKey, UserRole } from "@/types/veridesk";
 
 const VALID_PRESETS: DemoProfile[] = [
@@ -99,11 +106,24 @@ export function TerminalApp() {
   const [inspectSlotId, setInspectSlotId] = useState<string | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
-  // Sync HTML theme class without setState in effect
+  // Sync HTML theme class
   useEffect(() => {
     document.documentElement.classList.toggle("theme-light", theme === "light");
   }, [theme]);
+
+  // Global Cmd+K / Ctrl+K shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const handleToggleTheme = () => {
     const next = theme === "obsidian" ? "light" : "obsidian";
@@ -168,32 +188,35 @@ export function TerminalApp() {
     };
   }, []);
 
-  const handleSelectProfile = async (profile: DemoProfile) => {
-    setUploadFocused(false);
-    setInspectSlotId(null);
-    await loadDemoProfile(profile, activeRole);
-    pushToast({
-      tone:
-        profile === "adversarial_hard_block"
-          ? "warning"
-          : profile === "synthetic_sme"
-            ? "success"
-            : "info",
-      title:
-        profile === "tonbo_mainboard"
-          ? "Tonbo Mainboard Loaded"
-          : profile === "synthetic_sme"
-            ? "Precision Aero (Synthetic SME) Loaded"
-            : "Adversarial HARD_BLOCK Fixture Loaded",
-      description: `Active RBAC view: ${activeRole}`,
-    });
-  };
+  const handleSelectProfile = useCallback(
+    async (profile: DemoProfile) => {
+      setUploadFocused(false);
+      setInspectSlotId(null);
+      await loadDemoProfile(profile, activeRole);
+      pushToast({
+        tone:
+          profile === "adversarial_hard_block"
+            ? "warning"
+            : profile === "synthetic_sme"
+              ? "success"
+              : "info",
+        title:
+          profile === "tonbo_mainboard"
+            ? "Tonbo Mainboard Loaded"
+            : profile === "synthetic_sme"
+              ? "Precision Aero (Synthetic SME) Loaded"
+              : "Adversarial HARD_BLOCK Fixture Loaded",
+        description: `Active RBAC view: ${activeRole}`,
+      });
+    },
+    [activeRole, loadDemoProfile, pushToast]
+  );
 
-  const handleOpenUpload = () => {
+  const handleOpenUpload = useCallback(() => {
     setActiveTab("ingestion");
     setUploadFocused(true);
     window.setTimeout(() => setUploadFocused(false), 2600);
-  };
+  }, []);
 
   const handleChangeRole = async (nextRole: UserRole) => {
     setActiveRole(nextRole);
@@ -226,6 +249,194 @@ export function TerminalApp() {
     setActiveTab("facts");
   };
 
+  const handleJumpTab = useCallback((tab: TabKey, sectionId?: string) => {
+    setActiveTab(tab);
+    if (sectionId) {
+      window.setTimeout(() => {
+        const el = document.getElementById(sectionId);
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 240);
+    }
+  }, []);
+
+  const handleInspectSlot = useCallback((slotId: string) => {
+    setInspectSlotId(slotId);
+    setActiveTab("facts");
+  }, []);
+
+  const triggerDownloadFromPalette = useCallback(
+    async (artifact: "excel" | "word", fallbackName: string) => {
+      if (!deal) return;
+      try {
+        const res = await fetch(exportArtifactUrl(deal.deal_id, artifact));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const cd = res.headers.get("content-disposition");
+        const match = cd?.match(/filename="?([^"]+)"?/i);
+        const filename = match?.[1] || fallbackName;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        const refreshed = await fetchDealState(deal.deal_id, activeRole);
+        setDeal(refreshed);
+        pushToast({
+          tone: "success",
+          title: `Downloaded ${filename}`,
+          description: "Immutable EXPORT event appended to SHA-256 chain.",
+          hash: refreshed.audit_summary.chain_head_hash,
+        });
+      } catch (err) {
+        pushToast({
+          tone: "error",
+          title: "Download failed",
+          description: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [activeRole, deal, pushToast]
+  );
+
+  const handlePaletteAction = useCallback(
+    async (action: PaletteAction) => {
+      if (!deal) return;
+      if (action === "open_upload") {
+        handleOpenUpload();
+        return;
+      }
+      if (action === "toggle_tour") {
+        setTourOpen((o) => !o);
+        return;
+      }
+      if (action === "download_excel") {
+        await triggerDownloadFromPalette(
+          "excel",
+          `${deal.deal_id}_v${deal.calc_version}_working.xlsx`
+        );
+        return;
+      }
+      if (action === "download_word") {
+        await triggerDownloadFromPalette(
+          "word",
+          `${deal.deal_id}_v${deal.calc_version}_ic_note.docx`
+        );
+        return;
+      }
+      if (action === "simulate_breach") {
+        setActiveTab("analytics");
+        if (!deal.role_context.permissions.can_simulate_bid) {
+          pushToast({
+            tone: "warning",
+            title: "Read-only role",
+            description: `${activeRole} cannot run live simulations.`,
+          });
+          return;
+        }
+        try {
+          setLoading(true);
+          const snap = deriveLiveExposure(deal);
+          const targetBid =
+            deal.deal_profile === "SME"
+              ? Math.ceil(snap.maxSafeBidCr + 20).toFixed(2)
+              : "700.00";
+          const breached = await simulateBid(
+            deal.deal_id,
+            { proposed_bid_cr: targetBid },
+            activeRole
+          );
+          setDeal(breached);
+          pushToast({
+            tone: "error",
+            title: `₹${targetBid} Cr Stress Breach Active`,
+            description: "Exposure cap flipped to FAIL -> HARD_BLOCK engaged.",
+            hash: breached.audit_summary.chain_head_hash,
+          });
+          window.setTimeout(() => {
+            document
+              .getElementById("section-simulator")
+              ?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }, 260);
+        } catch (err) {
+          pushToast({
+            tone: "error",
+            title: "Breach simulation failed",
+            description: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
+      if (action === "inject_conflict") {
+        setActiveTab("conflicts");
+        if (!deal.role_context.permissions.can_inject_conflict) {
+          pushToast({
+            tone: "warning",
+            title: "Read-only role",
+            description: `${activeRole} cannot inject adversarial conflicts.`,
+          });
+          return;
+        }
+        try {
+          setLoading(true);
+          const next = await injectConflict(
+            deal.deal_id,
+            {
+              slot_id: "listing_exchange",
+              competing_source: "Unverified Portal Snapshot (T5)",
+              competing_value: "BSE Only (Disputed)",
+              reason:
+                "Live adversarial conflict injection: T5 portal disputes dual BSE/NSE listing.",
+            },
+            activeRole
+          );
+          setDeal(next);
+          pushToast({
+            tone: "error",
+            title: "HARD_BLOCK Triggered",
+            description: `Calc v${next.calc_version}: Section 10 Recommendation suppressed.`,
+            hash: next.audit_summary.chain_head_hash,
+          });
+        } catch (err) {
+          pushToast({
+            tone: "error",
+            title: "Conflict injection failed",
+            description: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
+      if (action === "test_linter") {
+        setActiveTab("deliverables");
+        window.setTimeout(() => {
+          const btn = document.querySelector<HTMLButtonElement>(
+            '[data-linter-chip="bare-int"]'
+          );
+          btn?.scrollIntoView({ behavior: "smooth", block: "center" });
+          btn?.click();
+        }, 280);
+        return;
+      }
+      if (action === "verify_chain") {
+        setActiveTab("deliverables");
+        window.setTimeout(() => {
+          const btn = document.querySelector<HTMLButtonElement>(
+            '[data-verify-chain-btn="true"]'
+          );
+          btn?.scrollIntoView({ behavior: "smooth", block: "center" });
+          btn?.click();
+        }, 280);
+      }
+    },
+    [activeRole, deal, handleOpenUpload, pushToast, triggerDownloadFromPalette]
+  );
+
   const handleExecuteCheckpoint = async (cp: TourCheckpoint) => {
     setActiveTab(cp.tab);
     if (!deal) return;
@@ -233,6 +444,8 @@ export function TerminalApp() {
     if (cp.step === 1) {
       if (deal.slots.fy26_pat_cr) {
         setInspectSlotId("fy26_pat_cr");
+      } else if (deal.slots.q1_fy27_pat_cr) {
+        setInspectSlotId("q1_fy27_pat_cr");
       }
       return;
     }
@@ -265,26 +478,31 @@ export function TerminalApp() {
   };
 
   if (!deal && loading) {
-    return <TerminalSkeleton wakingSlow={wakingSlow} />;
+    return (
+      <>
+        <BootReveal />
+        <TerminalSkeleton wakingSlow={wakingSlow} />
+      </>
+    );
   }
 
   if (!deal && errorMsg) {
     return (
       <div className="obsidian-shell flex items-center justify-center p-6">
-        <div className="aura-backdrop aura-blocked" />
-        <div className="relative z-10 surface-card max-w-lg w-full rounded-2xl p-6 space-y-4 border-rose-500/35">
-          <div className="flex items-center gap-3 text-rose-400">
+        <AmbientCanvas variant="blocked" theme={theme} />
+        <div className="relative z-10 surface-card max-w-lg w-full rounded-2xl p-6 space-y-4 border-[var(--vd-rose-border)]">
+          <div className="flex items-center gap-3 vd-rose">
             <AlertTriangle className="h-6 w-6 shrink-0" />
             <div>
               <h1 className="text-base font-bold vd-text">
                 VeriDesk Backend Connection Unavailable
               </h1>
-              <p className="text-[11px] vd-muted font-mono">{API_BASE}</p>
+              <p className="text-xs vd-muted font-mono">{API_BASE}</p>
             </div>
           </div>
           <p className="text-xs vd-text-2 leading-relaxed">
             Could not reach the FastAPI deterministic engine ({errorMsg}). Ensure{" "}
-            <code className="font-mono surface-sub px-1.5 py-0.5 rounded text-[11px]">
+            <code className="font-mono surface-sub px-1.5 py-0.5 rounded text-xs">
               uvicorn backend.app.main:app --port 8000
             </code>{" "}
             is running (or wait 30s if the cloud container is waking), then retry.
@@ -304,19 +522,20 @@ export function TerminalApp() {
 
   if (!deal) return null;
 
-  const auraClass = deal.hard_block
-    ? "aura-blocked"
+  const auraVariant: AuraVariant = deal.hard_block
+    ? "blocked"
     : deal.deal_profile === "SME"
-      ? "aura-sme"
-      : "aura-mainboard";
+      ? "sme"
+      : "mainboard";
 
   return (
     <div
       className="obsidian-shell flex flex-col"
-      data-aura={auraClass}
+      data-aura={`aura-${auraVariant}`}
       data-theme={theme}
     >
-      <div className={cn("aura-backdrop", auraClass)} aria-hidden="true" />
+      <BootReveal />
+      <AmbientCanvas variant={auraVariant} theme={theme} />
 
       <div className="relative z-10 flex min-h-screen flex-col">
         <CommandHeader
@@ -331,6 +550,7 @@ export function TerminalApp() {
           onChangeRole={handleChangeRole}
           onSelectTab={setActiveTab}
           onToggleTheme={handleToggleTheme}
+          onOpenPalette={() => setPaletteOpen(true)}
           onOpenTour={() => {
             setTourOpen((o) => !o);
             if (!tourOpen) setTourStep(0);
@@ -340,23 +560,17 @@ export function TerminalApp() {
 
         <main
           className={cn(
-            "mx-auto w-full max-w-[1440px] flex-1 px-4 sm:px-6 py-4 space-y-4 transition-all",
-            tourOpen ? "pb-24" : "pb-10"
+            "mx-auto w-full max-w-[1380px] flex-1 px-4 sm:px-6 pt-3.5 transition-all",
+            tourOpen ? "pb-20" : "pb-10"
           )}
         >
-          <PipelineStepper
-            deal={deal}
-            activeTab={activeTab}
-            onJumpTab={setActiveTab}
-          />
-
           <AnimatePresence mode="wait">
             <motion.div
               key={`${deal.deal_id}-${activeTab}`}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: "easeOut" }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             >
               {activeTab === "ingestion" && (
                 <IngestionTab
@@ -403,6 +617,16 @@ export function TerminalApp() {
           </AnimatePresence>
         </main>
       </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        deal={deal}
+        onClose={() => setPaletteOpen(false)}
+        onSelectProfile={handleSelectProfile}
+        onJumpTab={handleJumpTab}
+        onInspectSlot={handleInspectSlot}
+        onRunAction={handlePaletteAction}
+      />
 
       <GuidedTourOverlay
         open={tourOpen}

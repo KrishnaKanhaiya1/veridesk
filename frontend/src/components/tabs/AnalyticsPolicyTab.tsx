@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertOctagon,
   AlertTriangle,
+  ArrowDown,
+  ArrowRight,
   Calculator,
-  ChevronDown,
-  ChevronRight,
   GitBranch,
   Lock,
   RotateCcw,
@@ -26,16 +27,49 @@ import { simulateBid } from "@/lib/api";
 import {
   cn,
   deriveLiveExposure,
-  formatIndianInt,
   toNumber,
 } from "@/lib/utils";
-import { DealState, UserRole } from "@/types/veridesk";
+import {
+  CalculatedMetricRecord,
+  DealState,
+  UserRole,
+} from "@/types/veridesk";
 
 interface AnalyticsPolicyTabProps {
   deal: DealState;
   role: UserRole;
   theme?: "obsidian" | "light";
   onDealUpdated: (nextDeal: DealState) => void;
+}
+
+type DagCategory = "offer" | "valuation" | "profitability" | "guards";
+
+const DAG_TABS: Array<{ id: DagCategory; label: string }> = [
+  { id: "offer", label: "Offer & Capital" },
+  { id: "valuation", label: "Valuation & Multiples" },
+  { id: "profitability", label: "Profitability & Leverage" },
+  { id: "guards", label: "Stub & Risk Guards" },
+];
+
+function classifyMetric(m: CalculatedMetricRecord): DagCategory {
+  const hay = `${m.metric_id} ${m.metric}`.toLowerCase();
+  if (
+    m.exception_status !== "OK" ||
+    /stub|guard|q1|annual|variance|drift|trap|loss|non_comp/.test(hay)
+  ) {
+    return "guards";
+  }
+  if (/pe_|_pe|pb_|_pb|ev_ebitda|eps|multiple|stop_loss|listing|allot/.test(hay)) {
+    return "valuation";
+  }
+  if (
+    /margin|ebitda|pat_|_pat|roe|ronw|roce|debt|cash|ocf|cagr|wc_|leverage/.test(
+      hay
+    )
+  ) {
+    return "profitability";
+  }
+  return "offer";
 }
 
 export function AnalyticsPolicyTab({
@@ -68,9 +102,9 @@ export function AnalyticsPolicyTab({
   const setGmpInr = (value: number) => setGmpDraft({ key: versionKey, value });
 
   const [simulating, setSimulating] = useState(false);
-  const [expandedMetricId, setExpandedMetricId] = useState<string | null>(
-    "fy26_pat_margin_rev_pct"
-  );
+  const [hoveredMult, setHoveredMult] = useState<string | null>("25");
+  const [dagTab, setDagTab] = useState<DagCategory>("valuation");
+  const [selectedMetricId, setSelectedMetricId] = useState<string | null>(null);
 
   const canSimulate = deal.role_context.permissions.can_simulate_bid;
   const snap = deriveLiveExposure(deal, bidCr, priceHigh);
@@ -123,7 +157,23 @@ export function AnalyticsPolicyTab({
     }
   };
 
-  const metricsList = useMemo(() => Object.values(deal.metrics), [deal.metrics]);
+  const categorizedMetrics = useMemo(() => {
+    const groups: Record<DagCategory, CalculatedMetricRecord[]> = {
+      offer: [],
+      valuation: [],
+      profitability: [],
+      guards: [],
+    };
+    for (const m of Object.values(deal.metrics)) {
+      groups[classifyMetric(m)].push(m);
+    }
+    return groups;
+  }, [deal.metrics]);
+
+  const activeDagMetrics =
+    categorizedMetrics[dagTab].length > 0
+      ? categorizedMetrics[dagTab]
+      : categorizedMetrics.offer;
 
   const bidMin = isSme ? 5 : 50;
   const bidMax = Math.max(
@@ -133,10 +183,16 @@ export function AnalyticsPolicyTab({
   const priceMin = isSme ? 100 : 600;
   const priceMax = isSme ? 250 : 800;
 
+  const passCount = deal.compliance_checks.filter((c) => c.status === "PASS").length;
+  const failCount = deal.compliance_checks.filter((c) => c.status === "FAIL").length;
+  const condCount = deal.compliance_checks.filter(
+    (c) => c.status === "CONDITIONAL" || c.status === "MANUAL_REVIEW"
+  ).length;
+
   return (
     <div className="space-y-4">
-      {/* Row 1: Financial Trajectory Chart & Anchor Donut / SME Market-Maker Card */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      {/* Row 1: Balanced 12-Col Visual Telemetry */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         <div className="xl:col-span-7">
           <FinancialsChart series={deal.financial_timeseries} theme={theme} />
         </div>
@@ -149,29 +205,23 @@ export function AnalyticsPolicyTab({
         </div>
       </div>
 
-      {/* Row 2: Live What-If Bid Simulator & 24-Segment LED Headroom Gauge */}
-      <div className="surface-card rounded-2xl p-5 space-y-4">
+      {/* Row 2: Hero Interactive Cockpit — What-If Simulator (6) + 32-Seg LED Reactor (6) */}
+      <div
+        id="section-simulator"
+        className="surface-card rounded-2xl p-5 space-y-4 scroll-mt-20"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--vd-border)] pb-3.5">
           <div>
-            <h2 className="text-[13.5px] font-bold vd-text flex items-center gap-2">
-              <Sliders className="h-4 w-4 text-indigo-400" />
-              Interactive What-If Bid &amp; Price-Band Simulator
+            <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
+              <Sliders className="h-4 w-4 vd-accent stroke-[1.6]" />
+              Interactive Valuation &amp; Limit Cockpit
             </h2>
-            <p className="text-[11.5px] vd-muted mt-0.5">
-              Drag sliders for instant live preview across all caps &amp; lots, then commit to FastAPI DecimalDAG.
+            <p className="text-xs vd-muted mt-0.5">
+              Zero-latency client preview across all caps &amp; lots; commit persists to FastAPI DecimalDAG.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={!canSimulate || simulating}
-              onClick={() => runLiveSimulation(bidCr, priceHigh, gmpInr)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-[11.5px] font-semibold text-white shadow-[0_6px_18px_-6px_rgba(99,102,241,0.7)] hover:bg-indigo-500 disabled:opacity-50 transition-colors"
-            >
-              {simulating ? "Syncing..." : "Commit Simulation"}
-            </button>
-
             {!isSme ? (
               <>
                 <button
@@ -181,33 +231,23 @@ export function AnalyticsPolicyTab({
                     setBidCr(595);
                     setPriceHigh(700);
                     setGmpInr(495);
-                    runLiveSimulation(
-                      595,
-                      700,
-                      495,
-                      "Reset Baseline (₹595 Cr @ ₹700)"
-                    );
+                    runLiveSimulation(595, 700, 495, "Base ₹595 Cr @ ₹700");
                   }}
-                  className="inline-flex items-center gap-1 rounded-xl surface-sub px-2.5 py-1.5 text-[11px] font-semibold vd-text-2 hover:border-indigo-400/45 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg surface-sub-interactive px-2.5 py-1.5 text-xs font-medium vd-text-2 disabled:opacity-50"
                 >
-                  <RotateCcw className="h-3 w-3" />
-                  Reset ₹595
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Base ₹595 Cr
                 </button>
                 <button
                   type="button"
                   disabled={!canSimulate || simulating}
                   onClick={() => {
                     setBidCr(700);
-                    runLiveSimulation(
-                      700,
-                      priceHigh,
-                      gmpInr,
-                      "Stress Test: ₹700 Cr Breach"
-                    );
+                    runLiveSimulation(700, priceHigh, gmpInr, "Breach ₹700 Cr");
                   }}
-                  className="inline-flex items-center gap-1 rounded-xl border border-rose-400/40 bg-rose-500/12 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/22 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] px-2.5 py-1.5 text-xs font-semibold vd-rose hover:brightness-110 disabled:opacity-50"
                 >
-                  <Zap className="h-3 w-3" />
+                  <Zap className="h-3.5 w-3.5" />
                   Breach ₹700 Cr
                 </button>
                 <button
@@ -215,16 +255,11 @@ export function AnalyticsPolicyTab({
                   disabled={!canSimulate || simulating}
                   onClick={() => {
                     setPriceHigh(750);
-                    runLiveSimulation(
-                      bidCr,
-                      750,
-                      gmpInr,
-                      "Amended Price Band ₹750"
-                    );
+                    runLiveSimulation(bidCr, 750, gmpInr, "Amended Band ₹750");
                   }}
-                  className="inline-flex items-center gap-1 rounded-xl border border-violet-400/35 bg-violet-500/12 px-2.5 py-1.5 text-[11px] font-semibold text-violet-300 hover:bg-violet-500/22 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-violet-400/35 bg-violet-500/12 px-2.5 py-1.5 text-xs font-medium vd-violet hover:brightness-110 disabled:opacity-50"
                 >
-                  Band ₹750
+                  Amended Band ₹750
                 </button>
               </>
             ) : (
@@ -241,591 +276,653 @@ export function AnalyticsPolicyTab({
                     `SME Stress Test: ₹${breachAmt} Cr Breach`
                   );
                 }}
-                className="inline-flex items-center gap-1 rounded-xl border border-rose-400/40 bg-rose-500/12 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/22 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] px-2.5 py-1.5 text-xs font-semibold vd-rose hover:brightness-110 disabled:opacity-50"
               >
-                <Zap className="h-3 w-3" />
+                <Zap className="h-3.5 w-3.5" />
                 Breach Cap
               </button>
             )}
+
+            <button
+              type="button"
+              disabled={!canSimulate || simulating}
+              onClick={() => runLiveSimulation(bidCr, priceHigh, gmpInr)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-1.5 text-xs font-semibold text-white shadow-[0_8px_20px_-8px_rgba(99,102,241,0.75)] hover:brightness-110 disabled:opacity-50 transition-all"
+            >
+              {simulating ? "Syncing..." : "Commit Simulation"}
+            </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Sliders & GMP Non-Reliance Caveat */}
-          <div className="lg:col-span-7 space-y-5">
-            <CustomRangeSlider
-              label="Proposed QIB Bid Amount (₹ Cr)"
-              value={bidCr}
-              min={bidMin}
-              max={bidMax}
-              step={5}
-              unitPrefix="₹"
-              unitSuffix=" Cr"
-              accent={snap.isBreach ? "crimson" : "indigo"}
-              disabled={!canSimulate || simulating}
-              onChange={(v) => setBidCr(v)}
-              onCommit={(v) => runLiveSimulation(v, priceHigh, gmpInr)}
-              helperText={`Breaches cap above ₹${snap.maxSafeBidCr.toFixed(2)} Cr`}
-            />
+        {/* Balanced 6 / 6 Split */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div className="lg:col-span-6 flex flex-col justify-between gap-4">
+            <div className="space-y-4">
+              <CustomRangeSlider
+                label="Proposed QIB Bid Amount"
+                value={bidCr}
+                min={bidMin}
+                max={bidMax}
+                step={5}
+                unitPrefix="₹"
+                unitSuffix=" Cr"
+                accent={snap.isBreach ? "crimson" : "indigo"}
+                disabled={!canSimulate || simulating}
+                onChange={(v) => setBidCr(v)}
+                onCommit={(v) => runLiveSimulation(v, priceHigh, gmpInr)}
+                helperText={`Cap ceiling breached above ₹${snap.maxSafeBidCr.toFixed(2)} Cr`}
+              />
 
-            <CustomRangeSlider
-              label="Upper Price Band (₹ / Share)"
-              value={priceHigh}
-              min={priceMin}
-              max={priceMax}
-              step={5}
-              unitPrefix="₹"
-              accent="violet"
-              disabled={!canSimulate || simulating}
-              onChange={(v) => setPriceHigh(v)}
-              onCommit={(v) => runLiveSimulation(bidCr, v, gmpInr)}
-              helperText="Drives Gross Size, MCap, P/E, EV/EBITDA & 5% Stop-Loss"
-            />
+              <CustomRangeSlider
+                label="Upper Price Band"
+                value={priceHigh}
+                min={priceMin}
+                max={priceMax}
+                step={5}
+                unitPrefix="₹"
+                accent="violet"
+                disabled={!canSimulate || simulating}
+                onChange={(v) => setPriceHigh(v)}
+                onCommit={(v) => runLiveSimulation(bidCr, v, gmpInr)}
+                helperText="Recomputes MCap, P/E, EV/EBITDA & 5% Stop-Loss"
+              />
 
-            <CustomRangeSlider
-              label="Grey Market Premium — GMP (T5 Unregulated, ₹ / Share)"
-              value={gmpInr}
-              min={0}
-              max={700}
-              step={5}
-              unitPrefix="₹"
-              accent="amber"
-              disabled={!canSimulate || simulating}
-              onChange={(v) => setGmpInr(v)}
-              onCommit={(v) => runLiveSimulation(bidCr, priceHigh, v)}
-              helperText={`Implied Listing Gain: ${priceHigh > 0 ? ((gmpInr / priceHigh) * 100).toFixed(2) : "0.00"}%`}
-            />
+              <CustomRangeSlider
+                label="Grey Market Premium (T5 Unregulated)"
+                value={gmpInr}
+                min={0}
+                max={700}
+                step={5}
+                unitPrefix="₹"
+                accent="amber"
+                disabled={!canSimulate || simulating}
+                onChange={(v) => setGmpInr(v)}
+                onCommit={(v) => runLiveSimulation(bidCr, priceHigh, v)}
+                helperText={`Implied gain ${priceHigh > 0 ? ((gmpInr / priceHigh) * 100).toFixed(2) : "0.00"}%`}
+              />
+            </div>
 
-            <div className="rounded-xl border border-amber-400/30 bg-amber-500/[0.08] px-3.5 py-2.5 flex items-start gap-2.5 text-xs">
-              <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold text-[11px] uppercase tracking-wide text-amber-400">
-                  Mandatory T5 Non-Reliance Caveat
-                </p>
-                <p className="mt-0.5 text-[11.5px] vd-text-2 leading-relaxed">
-                  {deal.gmp_info?.caveat ||
-                    "NON-RELIANCE CAVEAT: Unregulated T5 grey market indicator used strictly for sensitivity return modeling; excluded from policy valuation and suitability."}
-                </p>
-              </div>
+            <div className="rounded-xl border border-[var(--vd-amber-border)] bg-[var(--vd-amber-soft)] px-3.5 py-2.5 flex items-start gap-2.5 text-xs">
+              <AlertTriangle className="h-4 w-4 vd-amber shrink-0 mt-0.5" />
+              <p className="vd-text-2 leading-relaxed">
+                <strong className="font-semibold vd-amber">Non-Reliance Notice:</strong>{" "}
+                {deal.gmp_info?.caveat ||
+                  "Unregulated T5 grey market indicator used strictly for sensitivity return modeling; excluded from policy valuation and suitability."}
+              </p>
             </div>
           </div>
 
-          {/* 24-Segment LED Gauge & Live Derived Metrics */}
-          <div className="lg:col-span-5 space-y-2.5">
+          <div className="lg:col-span-6">
             <HeadroomGauge
               deal={deal}
               previewBidCr={bidCr}
               previewPriceHigh={priceHigh}
             />
-
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              <div className="rounded-xl surface-sub p-2.5">
-                <span className="text-[10.5px] vd-muted block">Bid Lots</span>
-                <span
-                  data-live-metric="bid-lots"
-                  className="font-num text-[13.5px] font-bold vd-text"
-                >
-                  {formatIndianInt(snap.liveBidLots)}
-                </span>
-              </div>
-              <div className="rounded-xl surface-sub p-2.5">
-                <span className="text-[10.5px] vd-muted block">
-                  25x QIB Allot.
-                </span>
-                <span
-                  data-live-metric="qib-25x"
-                  className="font-num text-[13.5px] font-bold text-indigo-400"
-                >
-                  ₹{snap.live25xAllotCr.toFixed(2)} Cr
-                </span>
-              </div>
-              <div className="rounded-xl surface-sub p-2.5">
-                <span className="text-[10.5px] vd-muted block">
-                  5% Stop-Loss
-                </span>
-                <span
-                  data-live-metric="stop-loss"
-                  className="font-num text-[13.5px] font-bold text-rose-400"
-                >
-                  ₹{snap.liveStopLossPrice.toFixed(2)}
-                </span>
-              </div>
-            </div>
           </div>
         </div>
 
-        {/* 25x–200x QIB Sensitivity Table */}
-        <div className="pt-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider vd-muted">
-              25x–200x QIB Pro-Rata Allotment &amp; TREPS/FD Net Annualized Return
+        {/* Sleek Interactive 25x–200x QIB Pro-Rata Sensitivity Strip */}
+        <div className="pt-2 border-t border-[var(--vd-border)] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <h3 className="font-semibold vd-text">
+              25x–200x QIB Pro-Rata Sensitivity Strip
             </h3>
-            <span className="text-[11.5px] font-num vd-muted">
-              TREPS {deal.bid_params.treps_rate_pct}% · FD Offset (95%){" "}
-              {deal.bid_params.fd_rate_pct}% · Blocked{" "}
-              {deal.bid_params.blocked_days}d
+            <span className="font-num vd-muted">
+              TREPS {deal.bid_params.treps_rate_pct}% · FD Offset{" "}
+              {deal.bid_params.fd_rate_pct}% · Blocked {deal.bid_params.blocked_days}d
             </span>
           </div>
-          <div className="overflow-x-auto rounded-xl border border-[var(--vd-border)]">
-            <table className="w-full text-left border-collapse text-[12px]">
-              <thead>
-                <tr className="surface-sub border-b border-[var(--vd-border)] text-[10.5px] font-mono uppercase vd-muted">
-                  <th className="py-2 px-3">QIB Mult</th>
-                  <th className="py-2 px-3 text-right">Allotment (₹ Cr)</th>
-                  <th className="py-2 px-3 text-right">Allotted Shares</th>
-                  <th className="py-2 px-3 text-right">Post-Issue %</th>
-                  <th className="py-2 px-3 text-right">Net Fund Cost</th>
-                  <th className="py-2 px-3 text-right">Est. Gain</th>
-                  <th className="py-2 px-3 text-right">Net Return</th>
-                  <th className="py-2 px-3 text-right">Annualized ROE</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--vd-border)] font-num">
-                {deal.sensitivity_table.map((row) => {
-                  const isBase = row.oversubscription_x === "25";
-                  const holdNum = toNumber(row.post_issue_holding_pct, 0);
-                  const allotCrNum = toNumber(row.expected_allotment_cr, 0);
-                  return (
-                    <tr
-                      key={row.oversubscription_x}
-                      className={cn(
-                        "hover:bg-[var(--vd-surface-hover)]",
-                        isBase && "bg-indigo-500/[0.09] font-semibold"
-                      )}
-                    >
-                      <td className="py-2 px-3 vd-text">
-                        {row.oversubscription_x}x{" "}
-                        {isBase && (
-                          <span className="ml-1 rounded bg-indigo-500 px-1.5 py-0 text-[9.5px] font-mono text-white">
-                            BASE
-                          </span>
-                        )}
-                      </td>
-                      <td
-                        className={cn(
-                          "py-2 px-3 text-right",
-                          allotCrNum > 50 ? "text-rose-400" : "vd-text-2"
-                        )}
-                      >
-                        ₹{toNumber(row.expected_allotment_cr, 0).toFixed(2)} Cr
-                      </td>
-                      <td className="py-2 px-3 text-right vd-text-2">
-                        {formatIndianInt(row.expected_allotment_shares)}
-                      </td>
-                      <td
-                        className={cn(
-                          "py-2 px-3 text-right",
-                          holdNum >= 1 ? "text-rose-400" : "text-emerald-400"
-                        )}
-                      >
-                        {toNumber(row.post_issue_holding_pct, 0).toFixed(4)}%
-                      </td>
-                      <td className="py-2 px-3 text-right vd-muted">
-                        ₹{toNumber(row.net_funding_cost_cr, 0).toFixed(4)} Cr
-                      </td>
-                      <td className="py-2 px-3 text-right vd-text-2">
-                        ₹{toNumber(row.expected_listing_gain_cr, 0).toFixed(2)} Cr
-                      </td>
-                      <td className="py-2 px-3 text-right text-emerald-400">
-                        ₹{toNumber(row.net_return_cr, 0).toFixed(2)} Cr
-                      </td>
-                      <td className="py-2 px-3 text-right font-bold text-indigo-400">
-                        {toNumber(row.annualized_return_pct, 0).toFixed(2)}%
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
 
-      {/* Row 3: 7 Mandatory Policy Checks + Manual Risk Traps & Verified Folio 141 Peers */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* Compliance Matrix */}
-        <div className="surface-card rounded-2xl overflow-hidden xl:col-span-7">
-          <div className="px-5 py-3.5 border-b border-[var(--vd-border)] flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[13.5px] font-bold vd-text flex items-center gap-2">
-                <Scale className="h-4 w-4 text-emerald-400" />
-                7 Mandatory Policy Checks &amp; Limit Gates
-              </h2>
-              <p className="text-[11.5px] vd-muted mt-0.5">
-                4-state deterministic engine (
-                <code className="font-mono text-[10.5px]">
-                  PASS | FAIL | CONDITIONAL | MANUAL_REVIEW
-                </code>
-                )
-              </p>
-            </div>
-            {deal.role_context.capital_base.masked && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/35 px-2 py-0.5 text-[10.5px] font-mono font-semibold text-amber-300">
-                <Lock className="h-3 w-3" />
-                Capital Masked
-              </span>
-            )}
-          </div>
-
-          <div className="divide-y divide-[var(--vd-border)]">
-            {deal.compliance_checks.map((chk) => {
-              const util = chk.utilization_pct
-                ? toNumber(chk.utilization_pct, 0)
-                : null;
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            {deal.sensitivity_table.map((row) => {
+              const isBase = row.oversubscription_x === "25";
+              const isActive =
+                hoveredMult === row.oversubscription_x ||
+                (hoveredMult === null && isBase);
+              const holdNum = toNumber(row.post_issue_holding_pct, 0);
+              const allotCrNum = toNumber(row.expected_allotment_cr, 0);
               return (
                 <div
-                  key={chk.rule_id}
+                  key={row.oversubscription_x}
+                  onMouseEnter={() => setHoveredMult(row.oversubscription_x)}
+                  onMouseLeave={() => setHoveredMult("25")}
                   className={cn(
-                    "p-3.5 transition-colors hover:bg-[var(--vd-surface-hover)]",
-                    chk.status === "FAIL" && "bg-rose-500/[0.08]"
+                    "rounded-xl border p-3 transition-all cursor-default font-num",
+                    isActive
+                      ? "border-[var(--vd-accent-border)] bg-[var(--vd-accent-soft)] shadow-[0_8px_24px_-12px_rgba(99,102,241,0.5)]"
+                      : "surface-sub hover:border-[var(--vd-border-strong)]"
                   )}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[10.5px] vd-muted">
-                          {chk.rule_id}
-                        </span>
-                        <span className="text-[12.5px] font-bold vd-text">
-                          {chk.rule}
-                        </span>
-                        {chk.blocks_conclusion && (
-                          <span className="rounded bg-rose-600 px-1.5 py-0 text-[9.5px] font-mono font-bold text-white">
-                            BLOCKS_IC
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-[11px] vd-muted">
-                        {chk.policy_clause}
-                      </p>
-                    </div>
-                    <ComplianceBadge status={chk.status} />
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-sm font-bold vd-text">
+                      {row.oversubscription_x}x
+                    </span>
+                    {isBase && (
+                      <span className="rounded bg-indigo-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white leading-none">
+                        BASE
+                      </span>
+                    )}
                   </div>
-
-                  <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
-                    <div className="rounded-lg surface-sub px-2.5 py-1.5">
-                      <span className="text-[10px] vd-dim block">Threshold</span>
-                      <span className="font-num font-semibold vd-text-2">
-                        {chk.threshold}
-                      </span>
-                    </div>
-                    <div className="rounded-lg surface-sub px-2.5 py-1.5">
-                      <span className="text-[10px] vd-dim block">Actual</span>
-                      <span className="font-num font-semibold vd-text">
-                        {chk.actual_value}
-                      </span>
-                    </div>
-                    <div className="rounded-lg surface-sub px-2.5 py-1.5">
-                      <span className="text-[10px] vd-dim block">
-                        Util / Headroom
-                      </span>
-                      <span className="font-num font-semibold vd-text-2">
-                        {util !== null ? `${util.toFixed(2)}%` : "—"}
-                        {chk.headroom !== null
-                          ? chk.rule_id === "CHK_05_BANK_HOLDING" ||
-                            chk.threshold.includes("%")
-                            ? ` · ${chk.headroom}% left`
-                            : ` · ₹${chk.headroom} Cr`
-                          : ""}
-                      </span>
-                    </div>
-                  </div>
-
-                  {util !== null && (
-                    <div className="mt-2 h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
-                      <div
+                  <div className="mt-2 space-y-1 text-xs">
+                    <div className="flex justify-between gap-1">
+                      <span className="vd-muted font-sans">Allot.</span>
+                      <span
                         className={cn(
-                          "h-full rounded-full",
-                          chk.status === "FAIL" || util > 100
-                            ? "bg-rose-500"
-                            : util > 90
-                              ? "bg-amber-400"
-                              : "bg-emerald-400"
+                          "font-semibold",
+                          allotCrNum > 50 ? "vd-rose" : "vd-text"
                         )}
-                        style={{ width: `${Math.min(100, Math.max(2, util))}%` }}
-                      />
+                      >
+                        ₹{allotCrNum.toFixed(2)} Cr
+                      </span>
                     </div>
-                  )}
-
-                  {chk.reviewer_note && (
-                    <p className="mt-1.5 text-[11px] vd-muted">
-                      {chk.reviewer_note}
-                    </p>
-                  )}
+                    <div className="flex justify-between gap-1">
+                      <span className="vd-muted font-sans">Holding</span>
+                      <span
+                        className={cn(
+                          "font-medium",
+                          holdNum >= 1 ? "vd-rose" : "vd-emerald"
+                        )}
+                      >
+                        {holdNum.toFixed(3)}%
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-1">
+                      <span className="vd-muted font-sans">Net Ret.</span>
+                      <span className="font-semibold vd-emerald">
+                        ₹{toNumber(row.net_return_cr, 0).toFixed(2)} Cr
+                      </span>
+                    </div>
+                    <div className="pt-1.5 mt-1 border-t border-[var(--vd-border-soft)] flex justify-between gap-1">
+                      <span className="vd-dim font-sans">Ann. ROE</span>
+                      <span className="font-bold vd-accent">
+                        {toNumber(row.annualized_return_pct, 0).toFixed(1)}%
+                      </span>
+                    </div>
+                  </div>
                 </div>
               );
             })}
           </div>
         </div>
+      </div>
 
-        {/* Right Column: Manual Traps + Verified Folio 141 Peer Table */}
-        <div className="xl:col-span-5 space-y-4">
-          <div className="surface-card rounded-2xl p-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+      {/* Row 3: Policy Checks (Left 7) + Manual Error Autopsy & Folio 141 Peers (Right 5 — Zero Dead Void!) */}
+      <div id="section-policy" className="grid grid-cols-1 xl:grid-cols-12 gap-4 scroll-mt-20 items-start">
+        {/* 2-Column Compact Policy Bento Grid */}
+        <div className="surface-card rounded-2xl p-5 xl:col-span-7 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
+                <Scale className="h-4 w-4 vd-emerald stroke-[1.6]" />
+                {deal.compliance_checks.length} Policy &amp; Regulatory Checks
+              </h2>
+              <p className="text-xs vd-muted mt-0.5">
+                4-state deterministic engine enforcing statutory &amp; internal bank caps.
+              </p>
+            </div>
+            {deal.role_context.capital_base.masked && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--vd-amber-border)] bg-[var(--vd-amber-soft)] px-2.5 py-1 text-xs font-medium vd-amber">
+                <Lock className="h-3.5 w-3.5" />
+                Capital Masked
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-start">
+            {deal.compliance_checks.map((chk) => {
+              const util = chk.utilization_pct
+                ? toNumber(chk.utilization_pct, 0)
+                : null;
+              const accentBorder =
+                chk.status === "FAIL"
+                  ? "border-l-rose-500 bg-[var(--vd-rose-soft)] border-[var(--vd-rose-border)]"
+                  : chk.status === "PASS"
+                    ? "border-l-emerald-400"
+                    : "border-l-amber-400";
+              return (
+                <div
+                  key={chk.rule_id}
+                  className={cn(
+                    "rounded-xl surface-sub border-l-[3px] p-3 flex flex-col gap-2",
+                    accentBorder
+                  )}
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-semibold vd-text leading-snug">
+                        {chk.rule}
+                      </span>
+                      <ComplianceBadge status={chk.status} />
+                    </div>
+                    <p className="font-mono text-[11px] vd-dim leading-snug">
+                      {chk.policy_clause}
+                    </p>
+                  </div>
+
+                  <div className="rounded-lg surface-inset px-2.5 py-2 text-xs font-num space-y-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-sans vd-dim shrink-0">Actual</span>
+                      <span className="font-semibold vd-text text-right break-words min-w-0">
+                        {chk.actual_value}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 pt-1 border-t border-[var(--vd-border-soft)]">
+                      <span className="font-sans vd-dim shrink-0">Limit</span>
+                      <span className="font-medium vd-text-2 text-right break-words min-w-0">
+                        {chk.threshold}
+                      </span>
+                    </div>
+                  </div>
+
+                  {util !== null && (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs font-num vd-muted">
+                        <span>{util.toFixed(2)}% used</span>
+                        {chk.headroom !== null && (
+                          <span>
+                            {chk.rule_id === "CHK_05_BANK_HOLDING" ||
+                            chk.threshold.includes("%")
+                              ? `${chk.headroom}% left`
+                              : `₹${chk.headroom} Cr`}
+                          </span>
+                        )}
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-500/20 overflow-hidden">
+                        <div
+                          className={cn(
+                            "h-full rounded-full",
+                            chk.status === "FAIL" || util > 100
+                              ? "bg-rose-500"
+                              : util > 90
+                                ? "bg-amber-400"
+                                : "bg-emerald-400"
+                          )}
+                          style={{ width: `${Math.min(100, Math.max(2, util))}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Symmetrical Gate Summary & Capital Base Audit Tile */}
+            <div className="rounded-xl border border-[var(--vd-accent-border)] bg-[var(--vd-accent-soft)] p-3.5 flex flex-col gap-2.5">
               <div>
-                <h2 className="text-[13.5px] font-bold vd-text flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-violet-400" />
-                  Manual Drafting Risks Prevented
-                </h2>
-                <p className="text-[11px] vd-muted mt-0.5">
-                  Structural spreadsheet &amp; drafting traps neutralized by DecimalDAG.
+                <p className="text-xs font-semibold vd-accent">
+                  Policy Gate Summary
+                </p>
+                <p className="mt-0.5 text-lg font-bold font-num vd-text">
+                  {passCount}/{deal.compliance_checks.length} Checks PASS
+                </p>
+                <p className="text-xs font-num vd-muted mt-0.5">
+                  {failCount} Fail · {condCount} Conditional / Review
                 </p>
               </div>
-              <span className="rounded-lg bg-violet-500/15 border border-violet-400/30 px-2.5 py-0.5 text-[10.5px] font-num font-bold text-violet-300 whitespace-nowrap shrink-0">
-                {deal.manual_risk_audit_items.length} Audited
+              <div className="rounded-lg surface-inset px-2.5 py-2 text-xs font-num space-y-1">
+                <div className="flex justify-between gap-2">
+                  <span className="vd-muted font-sans">Bank Networth</span>
+                  <span className="font-semibold vd-text">
+                    {deal.role_context.capital_base.masked
+                      ? "MASKED"
+                      : `₹${deal.role_context.capital_base.networth_cr} Cr`}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 pt-1 border-t border-[var(--vd-border-soft)]">
+                  <span className="vd-muted font-sans">CME Lag</span>
+                  <span className="font-semibold vd-text">
+                    {deal.cme_lag_days !== null ? `${deal.cme_lag_days} days` : "N/A"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right 5 Cols: Stacked Manual Error Autopsy + Verified Folio 141 Peer Table */}
+        <div className="xl:col-span-5 space-y-4">
+          <div className="surface-card rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 vd-violet stroke-[1.6]" />
+                  Manual Error Autopsy
+                </h2>
+                <p className="text-xs vd-muted mt-0.5">
+                  Drafting &amp; spreadsheet traps neutralized by DecimalDAG.
+                </p>
+              </div>
+              <span className="rounded-lg border border-violet-400/30 bg-violet-500/12 px-2.5 py-0.5 text-xs font-num font-semibold vd-violet shrink-0">
+                {deal.manual_risk_audit_items.length} Traps
               </span>
             </div>
 
             {deal.manual_risk_audit_items.length > 0 ? (
-              <div className="space-y-2">
-                {deal.manual_risk_audit_items.map((trap) => (
-                  <div
-                    key={trap.finding_id}
-                    className="rounded-xl surface-sub p-3 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12px] font-bold vd-text">
-                        {trap.title}
-                      </span>
-                      <span
-                        className={cn(
-                          "rounded-md px-1.5 py-0.5 text-[10px] font-mono font-semibold border whitespace-nowrap shrink-0",
-                          trap.severity === "CRITICAL"
-                            ? "bg-rose-500/15 text-rose-400 border-rose-400/35"
-                            : "bg-amber-500/15 text-amber-400 border-amber-400/35"
-                        )}
-                      >
-                        {trap.severity}
-                      </span>
-                    </div>
-                    <p className="text-[11px] vd-muted leading-snug">
-                      {trap.detail}
-                    </p>
-                    <div className="grid grid-cols-1 gap-1 text-[10.5px] font-num">
-                      <div className="rounded-lg bg-emerald-500/10 border border-emerald-400/25 px-2.5 py-1 text-emerald-300">
-                        <strong>Verified:</strong> {trap.expected_value}
+              <div className="space-y-2.5">
+                {deal.manual_risk_audit_items.map((trap) => {
+                  const stackVertical =
+                    trap.manual_error_value.length > 68 ||
+                    trap.expected_value.length > 68;
+                  return (
+                    <div
+                      key={trap.finding_id}
+                      className="rounded-xl surface-sub p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold vd-text leading-snug">
+                          {trap.title}
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold border shrink-0 whitespace-nowrap",
+                            trap.severity === "CRITICAL"
+                              ? "bg-[var(--vd-rose-soft)] vd-rose border-[var(--vd-rose-border)]"
+                              : "bg-[var(--vd-amber-soft)] vd-amber border-[var(--vd-amber-border)]"
+                          )}
+                        >
+                          {trap.finding_id.replace(/^TRAP_/, "T")}
+                        </span>
                       </div>
-                      <div className="rounded-lg bg-rose-500/10 border border-rose-400/25 px-2.5 py-1 text-rose-300">
-                        <strong>Manual Trap:</strong> {trap.manual_error_value}
-                      </div>
+
+                      {stackVertical ? (
+                        <div className="space-y-1.5 text-xs font-num">
+                          <div className="rounded-lg border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] px-2.5 py-1.5">
+                            <span className="font-sans text-[11px] vd-rose font-semibold mr-1.5">
+                              Draft Risk:
+                            </span>
+                            <span className="vd-rose line-through opacity-90">
+                              {trap.manual_error_value}
+                            </span>
+                          </div>
+                          <div className="flex justify-center">
+                            <ArrowDown className="h-3.5 w-3.5 vd-emerald" />
+                          </div>
+                          <div className="rounded-lg border border-[var(--vd-emerald-border)] bg-[var(--vd-emerald-soft)] px-2.5 py-1.5">
+                            <span className="font-sans text-[11px] vd-emerald font-semibold mr-1.5">
+                              VeriDesk Exact:
+                            </span>
+                            <span className="vd-emerald font-bold">
+                              {trap.expected_value}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-center text-xs font-num">
+                          <div className="rounded-lg border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] px-2.5 py-1.5">
+                            <span className="font-sans text-[11px] vd-rose block">
+                              Manual Risk
+                            </span>
+                            <span className="vd-rose line-through opacity-90 font-medium break-words">
+                              {trap.manual_error_value}
+                            </span>
+                          </div>
+                          <ArrowRight className="h-3.5 w-3.5 vd-emerald shrink-0" />
+                          <div className="rounded-lg border border-[var(--vd-emerald-border)] bg-[var(--vd-emerald-soft)] px-2.5 py-1.5">
+                            <span className="font-sans text-[11px] vd-emerald block">
+                              VeriDesk
+                            </span>
+                            <span className="vd-emerald font-bold break-words">
+                              {trap.expected_value}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
-              <div className="rounded-xl surface-sub p-4 text-xs vd-text-2 flex items-start gap-2">
-                <ShieldAlert className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="rounded-xl surface-sub p-4 text-xs vd-text-2 flex items-start gap-2.5">
+                <ShieldAlert className="h-4 w-4 vd-emerald shrink-0 mt-0.5" />
                 <span>
                   OFS-safe Networth logic, zero{" "}
-                  <code className="font-mono text-[10.5px]">#REF!</code>{" "}
-                  formulas, and unrounded Decimal P/E guards are active automatically on this profile.
+                  <code className="font-mono">#REF!</code> formulas, and unrounded
+                  Decimal P/E guards run automatically on this SME profile.
                 </span>
               </div>
             )}
           </div>
 
-          {/* Verified RHP Folio 141 Peer Table */}
+          {/* Verified Folio 141 Peer Table stacked right below Autopsy to balance height! */}
           {deal.peer_comparison_table.length > 0 && (
             <div className="surface-card rounded-2xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-[var(--vd-border)]">
-                <h3 className="text-[12.5px] font-bold vd-text">
-                  Peer Comparison (RHP Folio 141 Verified)
-                </h3>
-                <p className="text-[11px] vd-muted mt-0.5">
-                  Preserves exact{" "}
-                  <code className="font-mono text-[10.5px] rounded surface-sub px-1 py-0.2 vd-text-2">
-                    NA
-                  </code>{" "}
-                  RoNW values (blocks EPS copy-paste trap).
-                </p>
+              <div className="px-4 py-3 border-b border-[var(--vd-border)] space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold vd-text">
+                    Peer Table (Folio 141)
+                  </h3>
+                  <span className="rounded-md surface-sub px-2 py-0.5 font-mono text-[11px] vd-muted">
+                    NA Safe
+                  </span>
+                </div>
+                {ronwBasisNote && (
+                  <p className="text-xs vd-accent leading-snug">{ronwBasisNote}</p>
+                )}
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-[11.5px]">
+                <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="surface-sub border-b border-[var(--vd-border)] text-[10px] font-mono uppercase vd-muted">
+                    <tr className="vd-thead border-b border-[var(--vd-border)] font-medium vd-muted">
                       <th className="py-2 px-3">Company</th>
                       <th className="py-2 px-2 text-right">P/E</th>
-                      <th className="py-2 px-2 text-right">EPS(B)</th>
+                      <th className="py-2 px-2 text-right">EPS</th>
                       <th className="py-2 px-2 text-right">RoNW</th>
                       <th className="py-2 px-3 text-right">NAV</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[var(--vd-border)] font-num">
+                  <tbody className="divide-y divide-[var(--vd-border-soft)] font-num">
                     {deal.peer_comparison_table.map((p) => (
                       <tr
                         key={p.company}
                         className={cn(
                           p.is_issuer
-                            ? "bg-indigo-500/[0.12] font-semibold vd-text"
+                            ? "bg-[var(--vd-accent-soft)] font-semibold vd-text"
                             : "vd-text-2 hover:bg-[var(--vd-surface-hover)]"
                         )}
                       >
-                        <td className="py-2 px-3 font-sans">{p.company}</td>
-                        <td className="py-2 px-2 text-right">{p.pe ?? "—"}</td>
-                        <td className="py-2 px-2 text-right">
+                        <td className="py-2 px-3 font-sans truncate max-w-[160px]" title={p.company}>
+                          {p.company}
+                        </td>
+                        <td className="py-2 px-2 text-right whitespace-nowrap">
+                          {p.pe ?? "—"}
+                        </td>
+                        <td className="py-2 px-2 text-right whitespace-nowrap">
                           {p.eps_basic ?? "—"}
                         </td>
-                        <td className="py-2 px-2 text-right">
+                        <td className="py-2 px-2 text-right whitespace-nowrap">
                           {p.ronw_pct === "NA" ? (
-                            <code className="rounded surface-sub px-1.5 py-0.2 text-[10px] font-mono vd-muted">
+                            <code className="rounded surface-sub border border-[var(--vd-border)] px-1.5 py-0.5 font-mono text-[11px] vd-muted">
                               NA
                             </code>
                           ) : (
-                            <span className="text-emerald-400 font-semibold">
+                            <span className="vd-emerald font-semibold">
                               {p.ronw_pct}%
                             </span>
                           )}
                         </td>
-                        <td className="py-2 px-3 text-right">{p.nav ?? "—"}</td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                          {p.nav ?? "—"}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              {ronwBasisNote && (
-                <div className="px-4 py-2.5 border-t border-[var(--vd-border)] bg-indigo-500/[0.06] text-[11px] vd-muted">
-                  <strong className="text-indigo-300 font-semibold">
-                    RoNW Basis Disclosure:
-                  </strong>{" "}
-                  {ronwBasisNote}
-                </div>
-              )}
             </div>
           )}
         </div>
       </div>
 
-      {/* Row 4: Expandable DecimalDAG Formula Lineage Inspector */}
-      <div className="surface-card rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[var(--vd-border)] flex flex-wrap items-center justify-between gap-2">
+      {/* Row 4: Tabbed 28-Digit DecimalDAG Formula Inspector (2-Col Card Grid) */}
+      <div className="surface-card rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-[13.5px] font-bold vd-text flex items-center gap-2">
-              <Calculator className="h-4 w-4 text-indigo-400" />
-              28-Digit DecimalDAG &amp; Formula Lineage Inspector
+            <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
+              <Calculator className="h-4 w-4 vd-accent stroke-[1.6]" />
+              28-Digit DecimalDAG Formula Inspector
             </h2>
-            <p className="text-[11.5px] vd-muted mt-0.5">
-              Expand any metric to inspect its Python Decimal expression, Excel formula, and upstream slots.
+            <p className="text-xs vd-muted mt-0.5">
+              Click any formula card to inspect Python Decimal precision, Excel parity, and upstream lineage.
             </p>
           </div>
-          <span className="rounded-lg surface-sub px-2.5 py-1 text-[11.5px] font-num font-semibold vd-text-2">
-            {metricsList.length} Deterministic Metrics
-          </span>
+
+          <div
+            role="tablist"
+            aria-label="DecimalDAG categories"
+            className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--vd-border)] p-1"
+            style={{ background: "var(--vd-pill-track)" }}
+          >
+            {DAG_TABS.map((t) => {
+              const count = categorizedMetrics[t.id].length;
+              const isActive = dagTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => {
+                    setDagTab(t.id);
+                    setSelectedMetricId(null);
+                  }}
+                  className={cn(
+                    "relative rounded-lg px-2.5 py-1 text-xs font-medium transition-colors inline-flex items-center gap-1.5 whitespace-nowrap",
+                    isActive ? "text-white bg-indigo-600" : "vd-muted hover:vd-text"
+                  )}
+                >
+                  <span>{t.label}</span>
+                  <span
+                    className={cn(
+                      "font-num text-xs",
+                      isActive ? "text-indigo-100" : "vd-dim"
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="divide-y divide-[var(--vd-border)]">
-          {metricsList.map((m) => {
-            const expanded = expandedMetricId === m.metric_id;
-            const isException = m.exception_status !== "OK";
-            return (
-              <div key={m.metric_id}>
-                <button
-                  type="button"
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={dagTab}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            className="grid grid-cols-1 md:grid-cols-2 gap-3"
+          >
+            {activeDagMetrics.map((m) => {
+              const expanded = selectedMetricId === m.metric_id;
+              const isException = m.exception_status !== "OK";
+              return (
+                <div
+                  key={m.metric_id}
+                  className={cn(
+                    "rounded-xl surface-sub p-3.5 transition-all cursor-pointer",
+                    expanded
+                      ? "border-[var(--vd-accent-border)] bg-[var(--vd-accent-soft)] md:col-span-2"
+                      : "hover:border-[var(--vd-border-strong)]"
+                  )}
                   onClick={() =>
-                    setExpandedMetricId(expanded ? null : m.metric_id)
+                    setSelectedMetricId(expanded ? null : m.metric_id)
                   }
-                  className="w-full px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-[var(--vd-surface-hover)] transition-colors"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {expanded ? (
-                      <ChevronDown className="h-4 w-4 vd-dim shrink-0" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4 vd-dim shrink-0" />
-                    )}
+                  <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[12.5px] font-bold vd-text">
-                        {m.metric}
-                      </p>
-                      <p className="text-[10.5px] font-mono vd-muted truncate">
-                        {m.metric_id} · {m.period} · {m.formula_expr}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-xs font-semibold vd-text">{m.metric}</p>
+                        {isException && (
+                          <span
+                            className={cn(
+                              "rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-semibold",
+                              m.exception_status === "DEFINITION_VARIANCE"
+                                ? "bg-[var(--vd-amber-soft)] vd-amber border-[var(--vd-amber-border)]"
+                                : "bg-[var(--vd-rose-soft)] vd-rose border-[var(--vd-rose-border)]"
+                            )}
+                          >
+                            {m.exception_status}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 font-mono text-xs vd-muted truncate">
+                        {m.metric_id} · {m.period}
                       </p>
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {isException && (
-                      <span
-                        className={cn(
-                          "rounded-md border px-2 py-0.5 text-[10px] font-mono font-semibold",
-                          m.exception_status === "DEFINITION_VARIANCE"
-                            ? "bg-amber-500/15 text-amber-300 border-amber-400/35"
-                            : "bg-rose-500/15 text-rose-300 border-rose-400/35"
-                        )}
-                      >
-                        {m.exception_status}
-                      </span>
-                    )}
-                    <span className="font-num text-[12px] font-bold vd-text surface-sub rounded-lg px-2.5 py-1">
+                    <span className="font-num text-sm font-bold vd-text surface-inset rounded-lg px-2.5 py-1 whitespace-nowrap shrink-0">
                       {m.display_value}
                     </span>
                   </div>
-                </button>
 
-                {expanded && (
-                  <div className="px-5 pb-4 pt-2 border-t border-[var(--vd-border)] bg-black/20 space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                      <div className="rounded-xl surface-sub p-3">
-                        <p className="text-[10px] font-mono uppercase vd-muted">
-                          Python 28-Digit Decimal Expression
-                        </p>
-                        <p className="mt-1 font-mono text-[11px] vd-text break-all">
-                          {m.formula_expr}
-                        </p>
-                        <p className="mt-1.5 text-[11px] font-num vd-muted">
-                          Unrounded:{" "}
-                          <strong className="vd-text">
-                            {m.result_decimal ?? "BLOCKED / NA"}
-                          </strong>
-                        </p>
-                      </div>
-                      <div className="rounded-xl surface-sub p-3">
-                        <p className="text-[10px] font-mono uppercase vd-muted">
-                          Whitelisted Excel Formula
-                        </p>
-                        <p className="mt-1 font-mono text-[11px] text-indigo-300 break-all">
-                          {m.excel_formula}
-                        </p>
-                        {m.exception_detail && (
-                          <p className="mt-1.5 text-[11px] text-amber-300 flex items-center gap-1">
-                            <AlertOctagon className="h-3 w-3 shrink-0" />
-                            <span>{m.exception_detail}</span>
+                  {expanded && (
+                    <div
+                      className="mt-3 pt-3 border-t border-[var(--vd-border)] space-y-3"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div className="rounded-lg surface-inset p-3">
+                          <p className="text-xs vd-muted font-medium">
+                            Python 28-Digit Decimal Expression
                           </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {Object.keys(m.inputs_lineage).length > 0 && (
-                      <div>
-                        <p className="text-[10px] font-mono uppercase vd-muted mb-1.5 flex items-center gap-1">
-                          <GitBranch className="h-3 w-3" />
-                          Upstream Input Lineage
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          {Object.entries(m.inputs_lineage).map(([key, info]) => (
-                            <div
-                              key={key}
-                              className="rounded-lg surface-sub px-2.5 py-1.5 text-[10.5px] font-mono"
-                            >
-                              <span className="font-bold vd-text">{key}</span>:{" "}
-                              <span className="text-indigo-300">
-                                {info.value ?? info.state}
-                              </span>{" "}
-                              {info.source_file && (
-                                <span className="vd-muted">
-                                  ({info.source_file}
-                                  {info.pdf_page ? ` p.${info.pdf_page}` : ""})
-                                </span>
-                              )}
-                            </div>
-                          ))}
+                          <p className="mt-1 font-mono vd-text break-all">
+                            {m.formula_expr}
+                          </p>
+                          <p className="mt-1.5 font-num vd-muted">
+                            Unrounded:{" "}
+                            <strong className="vd-text">
+                              {m.result_decimal ?? "BLOCKED / NA"}
+                            </strong>
+                          </p>
+                        </div>
+                        <div className="rounded-lg surface-inset p-3">
+                          <p className="text-xs vd-muted font-medium">
+                            Whitelisted Excel Formula
+                          </p>
+                          <p className="mt-1 font-mono vd-accent break-all">
+                            {m.excel_formula}
+                          </p>
+                          {m.exception_detail && (
+                            <p className="mt-1.5 vd-amber flex items-center gap-1">
+                              <AlertOctagon className="h-3.5 w-3.5 shrink-0" />
+                              <span>{m.exception_detail}</span>
+                            </p>
+                          )}
                         </div>
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+
+                      {Object.keys(m.inputs_lineage).length > 0 && (
+                        <div>
+                          <p className="text-xs font-medium vd-muted mb-1.5 flex items-center gap-1.5">
+                            <GitBranch className="h-3.5 w-3.5" />
+                            Upstream Input Lineage
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {Object.entries(m.inputs_lineage).map(([key, info]) => (
+                              <span
+                                key={key}
+                                className="rounded-lg surface-inset px-2.5 py-1 text-xs font-mono vd-text-2"
+                              >
+                                <strong className="vd-text">{key}</strong>:{" "}
+                                <span className="vd-accent">
+                                  {info.value ?? info.state}
+                                </span>
+                                {info.source_file
+                                  ? ` (${info.source_file}${info.pdf_page ? ` p.${info.pdf_page}` : ""})`
+                                  : ""}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );
