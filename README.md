@@ -1,6 +1,6 @@
 # VeriDesk DCM — Policy-Gated, Deterministic IPO Note & Investment Working Workbench
 
-> **Live Hosted Demo URL:** `https://veridesk-dcm.vercel.app` *(Update after Vercel + Render deploy — see [Deployment Guide](#cloud-deployment-vercel--render--aws-ap-south-1))*  
+> **Live Hosted Demo URL:** [https://veridesk-sigma.vercel.app](https://veridesk-sigma.vercel.app) *(Backend API: `https://veridesk-dcm-api.onrender.com` — allow ~30–50s on first wake-up if Render free tier is sleeping)*  
 > **AUreka 2026 by AU Small Finance Bank · Problem Statement #2:** *AI-Powered IPO Note & Investment Working Automation*  
 > **Decision-Support Boundary:** Humans review and approve every output. VeriDesk DCM never makes, approves, or executes an investment decision.
 
