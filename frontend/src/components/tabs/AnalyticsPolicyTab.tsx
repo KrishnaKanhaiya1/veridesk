@@ -513,6 +513,8 @@ export function AnalyticsPolicyTab({
               return (
                 <div
                   key={chk.rule_id}
+                  data-policy-rule={chk.rule_id}
+                  data-policy-expanded={expanded ? "true" : "false"}
                   className={cn(
                     "transition-colors",
                     chk.status === "FAIL" && "bg-[var(--vd-vermilion-soft)]"

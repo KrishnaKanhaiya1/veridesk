@@ -57,13 +57,19 @@
   --vd-glass-spot: rgba(255, 255, 255, 0.085);
   --vd-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 24px 64px -24px rgba(0, 0, 0, 0.85);
   --vd-tile-bg: rgba(255, 255, 255, 0.045);
+  --vd-pill-bg: rgba(255, 255, 255, 0.04);
+  --vd-pill-active-bg: rgba(255, 255, 255, 0.12);
+  --vd-pill-active-border: rgba(255, 255, 255, 0.18);
+  --vd-rail-track: rgba(255, 255, 255, 0.1);
+  --vd-toast-bg: rgba(7, 12, 24, 0.94);
   --vd-shadow-float: 0 24px 56px -18px rgba(0, 0, 0, 0.82);
 }
 
 /* ============================================================================
    EXECUTIVE ALABASTER LIGHT MODE (High-contrast glass over pearl silk shader)
    ============================================================================ */
-html.theme-light {
+html.theme-light,
+html[data-theme="light"] {
   color-scheme: light;
   --vd-canvas: #f1f5f9;
   --vd-surface: rgba(255, 255, 255, 0.72);
@@ -106,6 +112,11 @@ html.theme-light {
   --vd-glass-spot: rgba(79, 70, 229, 0.075);
   --vd-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 20px 44px -22px rgba(15, 23, 42, 0.18);
   --vd-tile-bg: rgba(255, 255, 255, 0.62);
+  --vd-pill-bg: rgba(15, 23, 42, 0.04);
+  --vd-pill-active-bg: rgba(15, 23, 42, 0.09);
+  --vd-pill-active-border: rgba(15, 23, 42, 0.2);
+  --vd-rail-track: rgba(15, 23, 42, 0.12);
+  --vd-toast-bg: rgba(255, 255, 255, 0.96);
   --vd-shadow-float: 0 18px 44px -18px rgba(15, 23, 42, 0.24);
 }
 
@@ -196,6 +207,12 @@ html.theme-light .glass-tile {
   background-color: var(--vd-surface-sunk);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+}
+
+.toast-glass {
+  background-color: var(--vd-toast-bg);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
 }
 
 .desk-border {

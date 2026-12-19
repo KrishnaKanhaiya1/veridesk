@@ -229,10 +229,13 @@ export function CitedFactsTab({
   const handleCropMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!canShowLoupe || !cropStageRef.current) return;
     const rect = cropStageRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const pctX = Math.max(0, Math.min(100, (x / Math.max(1, rect.width)) * 100));
-    const pctY = Math.max(0, Math.min(100, (y / Math.max(1, rect.height)) * 100));
+    const rawX = e.clientX - rect.left;
+    const rawY = e.clientY - rect.top;
+    const pad = 12;
+    const x = Math.max(LOUPE_SIZE / 2 + pad - 20, Math.min(rect.width - LOUPE_SIZE / 2 - pad + 20, rawX));
+    const y = Math.max(LOUPE_SIZE / 2 + pad - 20, Math.min(rect.height - LOUPE_SIZE / 2 - pad + 20, rawY));
+    const pctX = Math.max(0, Math.min(100, (rawX / Math.max(1, rect.width)) * 100));
+    const pctY = Math.max(0, Math.min(100, (rawY / Math.max(1, rect.height)) * 100));
     setLoupe({ active: true, x, y, pctX, pctY });
   };
 
@@ -252,7 +255,7 @@ export function CitedFactsTab({
                 </span>
               </div>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-white/[0.08] flex overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[var(--vd-hairline)] flex overflow-hidden">
               <div
                 className="h-full bg-[var(--vd-sage)] transition-[width] duration-300"
                 style={{ width: `${highPct}%` }}
@@ -346,7 +349,7 @@ export function CitedFactsTab({
                     />
                     <div className="min-w-0">
                       <p className="text-[13px] font-medium ink truncate">
-                        {slot.field_name}
+                        {slot.field_name.replace(/Q1_FY27_STUB/g, "Q1 FY27 Stub")}
                       </p>
                       <p className="mt-0.5 text-xs ink-muted font-mono truncate">
                         {slot.slot_id}
@@ -423,7 +426,7 @@ export function CitedFactsTab({
                         <SlotStateBadge state={activeSlot.state} />
                       </div>
                       <h3 className="mt-1.5 text-base font-semibold ink leading-snug">
-                        {activeSlot.field_name}
+                        {activeSlot.field_name.replace(/Q1_FY27_STUB/g, "Q1 FY27 Stub")}
                       </h3>
                       <p className="mt-1 text-xs font-mono ink-muted truncate">
                         {activeSlot.source_file}
@@ -494,7 +497,7 @@ export function CitedFactsTab({
                       onMouseMove={handleCropMove}
                       onMouseLeave={() => setLoupe((prev) => ({ ...prev, active: false }))}
                       className={cn(
-                        "relative overflow-auto max-h-[320px] rounded-xl border desk-border bg-[#050812] p-2.5",
+                        "relative overflow-auto max-h-[320px] rounded-xl border desk-border desk-sunk p-2.5",
                         canShowLoupe && "cursor-crosshair"
                       )}
                     >
@@ -530,7 +533,7 @@ export function CitedFactsTab({
                           </p>
                         </div>
                       ) : imgSrc && !imgError ? (
-                        <div className="relative overflow-hidden rounded-md">
+                        <div className="relative overflow-hidden rounded-md ring-1 ring-white/10">
                           <motion.img
                             data-xray-crop-img="true"
                             src={imgSrc}

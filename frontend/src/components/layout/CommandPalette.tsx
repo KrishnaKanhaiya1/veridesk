@@ -48,24 +48,37 @@ interface PaletteItem {
   subtitle: string;
   meta?: string;
   keywords: string;
+  priority?: number;
   Icon: React.ComponentType<{ className?: string }>;
   execute: () => void;
 }
 
-function fuzzyScore(query: string, hay: string): number {
+function norm(s: string): string {
+  return s.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function fuzzyScore(query: string, hay: string, label = "", priority = 0): number {
   if (!query) return 1;
-  const q = query.toLowerCase().trim();
-  const h = hay.toLowerCase();
-  if (h.includes(q)) return h.startsWith(q) ? 100 : 80;
-  let qi = 0;
+  const q = norm(query);
+  const h = norm(hay);
+  const l = norm(label);
   let score = 0;
-  for (let i = 0; i < h.length && qi < q.length; i++) {
-    if (h[i] === q[qi]) {
-      score += 1;
-      qi++;
+  if (l === q) score = 180;
+  else if (l.includes(`(${q})`) || h.startsWith(`${q} `) || h === q) score = 140;
+  else if (l.startsWith(q)) score = 115;
+  else if (l.includes(q)) score = 95;
+  else if (h.includes(q)) score = 80;
+  else {
+    let qi = 0;
+    for (let i = 0; i < h.length && qi < q.length; i++) {
+      if (h[i] === q[qi]) {
+        score += 1;
+        qi++;
+      }
     }
+    if (qi !== q.length) return 0;
   }
-  return qi === q.length ? score : 0;
+  return score + priority;
 }
 
 const GROUP_ORDER: PaletteItem["group"][] = [
@@ -92,12 +105,15 @@ export function CommandPalette({
   useEffect(() => {
     if (open) {
       const t = window.setTimeout(() => {
-        setQuery("");
-        setActiveIndex(0);
         inputRef.current?.focus();
-      }, 10);
+      }, 0);
       return () => window.clearTimeout(t);
     }
+    const reset = window.setTimeout(() => {
+      setQuery("");
+      setActiveIndex(0);
+    }, 0);
+    return () => window.clearTimeout(reset);
   }, [open]);
 
   const allItems = useMemo<PaletteItem[]>(() => {
@@ -266,23 +282,29 @@ export function CommandPalette({
       },
     ];
 
-    const slotItems: PaletteItem[] = Object.values(deal.slots).map((slot) => ({
-      id: `slot-${slot.slot_id}`,
-      group: "Extracted slots",
-      label: slot.field_name,
-      subtitle: `${slot.slot_id} · ${
-        slot.decimal_value !== null
-          ? `${slot.decimal_value} ${slot.unit}`
-          : slot.text_value || slot.state
-      }${slot.printed_folio !== null ? ` · Folio ${slot.printed_folio}` : ""}`,
-      meta: slot.source_tier,
-      keywords: `${slot.slot_id} ${slot.field_name} ${slot.raw_text} ${slot.section} ${slot.source_file} ${slot.state}`,
-      Icon: FileSearch,
-      execute: () => onInspectSlot(slot.slot_id),
-    }));
+    const slotItems: PaletteItem[] = Object.values(deal.slots).map((slot) => {
+      const cleanId = slot.slot_id.replace(/_(cr|pct|inr|shares|days)$/i, "");
+      return {
+        id: `slot-${slot.slot_id}`,
+        group: "Extracted slots",
+        label: slot.field_name,
+        subtitle: `${slot.slot_id} · ${
+          slot.decimal_value !== null
+            ? `${slot.decimal_value} ${slot.unit}`
+            : slot.text_value || slot.state
+        }${slot.printed_folio !== null ? ` · Folio ${slot.printed_folio}` : ""}`,
+        meta: slot.source_tier,
+        keywords: `${cleanId} ${slot.slot_id} ${slot.field_name} ${slot.raw_text} ${slot.section} ${slot.source_file} ${slot.state}`,
+        priority:
+          (slot.is_critical ? 24 : 0) +
+          (norm(cleanId) === norm(query) ? 55 : 0),
+        Icon: FileSearch,
+        execute: () => onInspectSlot(slot.slot_id),
+      };
+    });
 
     return [...actions, ...deals, ...nav, ...slotItems];
-  }, [deal, onInspectSlot, onJumpTab, onRunAction, onSelectProfile]);
+  }, [deal, onInspectSlot, onJumpTab, onRunAction, onSelectProfile, query]);
 
   const filtered = useMemo(() => {
     const q = query.trim();
@@ -300,7 +322,9 @@ export function CommandPalette({
         item,
         score: fuzzyScore(
           q,
-          `${item.label} ${item.subtitle} ${item.keywords} ${item.group}`
+          `${item.keywords} ${item.label} ${item.subtitle} ${item.group}`,
+          item.label,
+          item.priority ?? 0
         ),
       }))
       .filter((x) => x.score > 0)
@@ -310,13 +334,17 @@ export function CommandPalette({
   }, [allItems, query]);
 
   const grouped = useMemo(() => {
+    const q = query.trim();
+    const order = q
+      ? Array.from(new Set(filtered.map((i) => i.group)))
+      : GROUP_ORDER;
     const ordered: Array<{ group: PaletteItem["group"]; items: PaletteItem[] }> = [];
-    for (const g of GROUP_ORDER) {
+    for (const g of order) {
       const items = filtered.filter((i) => i.group === g);
       if (items.length > 0) ordered.push({ group: g, items });
     }
     return ordered;
-  }, [filtered]);
+  }, [filtered, query]);
 
   const flatOrdered = useMemo(
     () => grouped.flatMap((g) => g.items),
@@ -391,6 +419,7 @@ export function CommandPalette({
               <Search className="h-4 w-4 ink-muted shrink-0 stroke-[1.5]" />
               <input
                 ref={inputRef}
+                autoFocus
                 type="text"
                 value={query}
                 onChange={(e) => {

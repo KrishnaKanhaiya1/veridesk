@@ -98,6 +98,7 @@ export function HeadroomGauge({
 
         <div className="flex flex-wrap items-baseline justify-between gap-4">
           <div
+            data-live-metric="primary-util"
             className={cn(
               "text-5xl xl:text-6xl font-semibold tracking-tight leading-none",
               statusTone
@@ -177,22 +178,24 @@ export function HeadroomGauge({
               const isPipeline = i < pipelineBars;
               const isOver = i >= LIMIT_BAR_INDEX;
 
-              let barColor = "rgba(255,255,255,0.10)";
+              let barColor = "var(--vd-rail-track)";
               let barGlow = "none";
 
               if (isLit) {
                 if (snap.isBreach && isOver) {
                   barColor = "#F43F5E";
                   barGlow = "0 0 12px rgba(244,63,94,0.85)";
+                } else if (isPipeline) {
+                  barColor = snap.isBreach ? "#818CF8" : "#60A5FA";
+                  barGlow = snap.isBreach
+                    ? "0 0 8px rgba(129,140,248,0.4)"
+                    : "0 0 6px rgba(96,165,250,0.35)";
                 } else if (snap.isBreach) {
-                  barColor = isPipeline ? "#FB7185" : "#DC2626";
-                  barGlow = "0 0 8px rgba(220,38,38,0.45)";
-                } else if (snap.primaryUtilPct > 90 && !isPipeline) {
+                  barColor = "#DC2626";
+                  barGlow = "0 0 8px rgba(220,38,38,0.5)";
+                } else if (snap.primaryUtilPct > 90) {
                   barColor = "#E5A952";
                   barGlow = "0 0 10px rgba(229,169,82,0.65)";
-                } else if (isPipeline) {
-                  barColor = "#60A5FA";
-                  barGlow = "0 0 6px rgba(96,165,250,0.35)";
                 } else {
                   barColor = "#34D399";
                   barGlow = "0 0 9px rgba(52,211,153,0.55)";
@@ -238,17 +241,25 @@ export function HeadroomGauge({
             />
           </div>
 
-          <div className="mt-2 flex items-center justify-between font-mono text-[11px] ink-muted">
+          <div className="relative mt-2 flex items-center justify-between font-mono text-[11px] ink-muted">
             <span>0%</span>
             <span>50%</span>
-            <span>85%</span>
-            <span className="tone-vermilion pr-5">100%</span>
+            <span className="invisible">100%</span>
+            <span
+              className="absolute -translate-x-1/2 tone-vermilion font-medium"
+              style={{ left: `${limitPctPos}%` }}
+            >
+              100%
+            </span>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-[11px] ink-muted">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#60A5FA]" />
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: snap.isBreach ? "#818CF8" : "#60A5FA" }}
+            />
             Existing pipeline
           </span>
           <span className="inline-flex items-center gap-1.5">

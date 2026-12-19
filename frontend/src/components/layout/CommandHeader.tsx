@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronDown,
+  Compass,
   FileText,
   Moon,
   Play,
@@ -30,12 +31,14 @@ interface CommandHeaderProps {
   loading: boolean;
   sfxOn: boolean;
   demoPlaying: boolean;
+  tourOpen: boolean;
   onSelectProfile: (profile: DemoProfile) => void;
   onOpenUpload: () => void;
   onChangeRole: (role: UserRole) => void;
   onSelectTab: (tab: TabKey) => void;
   onToggleTheme: () => void;
   onToggleSfx: () => void;
+  onToggleTour: () => void;
   onOpenPalette: () => void;
   onPlayDemo: () => void;
   onReplayIntro: () => void;
@@ -70,7 +73,8 @@ const SPRING_CRISP = {
 
 function formatBlockerLine(raw: string): string {
   return raw
-    .replace(/CONF-([a-z0-9_]+)-[a-f0-9]{4,}/gi, "$1")
+    .replace(/CONF-cme_exposure_cr-[a-f0-9]{4,}/gi, "CME exposure variance (T4 vs T6)")
+    .replace(/CONF-([a-z0-9_]+)-[a-f0-9]{4,}/gi, (_, id) => String(id).replace(/_/g, " "))
     .replace(/BLOCKING_CONFLICTS:\s*/i, "Unresolved conflict: ")
     .replace(/CRITICAL_SLOTS_UNRESOLVED:\s*/i, "Missing critical slot: ")
     .replace(/LIM_MAINBOARD_15:\s*FAIL\s*/i, "Mainboard 15% cap exceeded ")
@@ -86,12 +90,14 @@ export function CommandHeader({
   loading,
   sfxOn,
   demoPlaying,
+  tourOpen,
   onSelectProfile,
   onOpenUpload,
   onChangeRole,
   onSelectTab,
   onToggleTheme,
   onToggleSfx,
+  onToggleTour,
   onOpenPalette,
   onPlayDemo,
   onReplayIntro,
@@ -198,7 +204,7 @@ export function CommandHeader({
             <div
               role="group"
               aria-label="Deal presets"
-              className="flex flex-nowrap items-center gap-0.5 rounded-lg border desk-border bg-white/[0.03] p-0.5 shrink-0"
+              className="flex flex-nowrap items-center gap-0.5 rounded-lg border desk-border bg-[var(--vd-pill-bg)] p-0.5 shrink-0"
             >
               {PROFILE_OPTIONS.map((p) => {
                 const selected = activeProfile === p.id;
@@ -219,7 +225,7 @@ export function CommandHeader({
                       <motion.span
                         layoutId="activeDealPill"
                         transition={SPRING_CRISP}
-                        className="absolute inset-0 rounded-md bg-white/[0.12] border border-white/[0.18] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                        className="absolute inset-0 rounded-md bg-[var(--vd-pill-active-bg)] border border-[var(--vd-pill-active-border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
                       />
                     )}
                     <span className="relative z-[1]">{p.label}</span>
@@ -232,7 +238,7 @@ export function CommandHeader({
                 className={cn(
                   "rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap inline-flex items-center gap-1 transition-colors duration-150",
                   activeProfile === "custom"
-                    ? "bg-white/[0.12] tone-brass"
+                    ? "bg-[var(--vd-pill-active-bg)] tone-brass"
                     : "ink-muted hover:ink"
                 )}
               >
@@ -247,23 +253,23 @@ export function CommandHeader({
             type="button"
             data-command-trigger="true"
             onClick={onOpenPalette}
-            className="hidden md:flex items-center justify-between gap-2 w-[186px] lg:w-[208px] xl:w-[248px] h-8 rounded-full border desk-border bg-white/[0.04] px-3 text-xs ink-muted hover:ink hover:border-[var(--vd-hairline-strong)] transition-colors duration-150 shrink"
+            className="hidden md:flex items-center justify-between gap-2 w-[178px] lg:w-[206px] xl:w-[232px] h-8 rounded-full border desk-border bg-[var(--vd-pill-bg)] px-3 text-xs ink-muted hover:ink hover:border-[var(--vd-hairline-strong)] transition-colors duration-150 shrink"
           >
             <span className="inline-flex items-center gap-2 min-w-0 truncate">
               <Search className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
-              <span className="truncate">Search slots or run actions…</span>
+              <span className="truncate">Search slots &amp; actions…</span>
             </span>
             <kbd className="font-mono text-[11px] leading-none ink-muted shrink-0">
               ⌘K
             </kbd>
           </button>
 
-          {/* Right: RBAC, Glowing Gate Pill, SFX, Replay Intro, Theme */}
+          {/* Right: RBAC, Glowing Gate Pill, Tour, SFX, Replay Intro, Theme */}
           <div className="flex flex-nowrap items-center gap-1.5 shrink-0">
             <div
               role="group"
               aria-label="User role"
-              className="flex flex-nowrap items-center rounded-md border desk-border bg-white/[0.03] p-0.5 shrink-0"
+              className="flex flex-nowrap items-center rounded-md border desk-border bg-[var(--vd-pill-bg)] p-0.5 shrink-0"
             >
               {ROLE_OPTIONS.map((r) => {
                 const isRole = activeRole === r.id;
@@ -277,7 +283,7 @@ export function CommandHeader({
                     className={cn(
                       "rounded-sm px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors duration-150",
                       isRole
-                        ? "bg-white/[0.12] ink"
+                        ? "bg-[var(--vd-pill-active-bg)] ink"
                         : "ink-muted hover:ink"
                     )}
                   >
@@ -309,6 +315,23 @@ export function CommandHeader({
               />
               <span>{gateText}</span>
             </span>
+
+            <button
+              type="button"
+              data-tour-trigger="true"
+              onClick={onToggleTour}
+              title={tourOpen ? "Hide Director Tour Dock" : "Open Director Tour Dock"}
+              aria-label="Toggle Director Tour Dock"
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium whitespace-nowrap transition-colors duration-150 shrink-0",
+                tourOpen
+                  ? "border-[var(--vd-brass-border)] bg-[var(--vd-brass-soft)] tone-brass"
+                  : "desk-border ink-muted hover:ink hover:bg-[var(--vd-surface-hover)]"
+              )}
+            >
+              <Compass className="h-3.5 w-3.5 stroke-[1.6]" />
+              <span className="hidden xl:inline">Tour</span>
+            </button>
 
             <button
               type="button"
@@ -363,25 +386,25 @@ export function CommandHeader({
       </header>
 
       {/* Sculptural Hero Stage Floating Over Living WebGL Silk */}
-      <section className="mx-auto w-full max-w-[1360px] px-4 sm:px-6 pt-5">
-        <SpotlightGlass className="rounded-2xl px-6 py-5 lg:px-7 lg:py-6">
+      <section className="mx-auto w-full max-w-[1360px] px-4 sm:px-6 pt-4">
+        <SpotlightGlass className="rounded-2xl px-6 py-4 lg:px-7 lg:py-5">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
             {/* Left: Editorial Headline + Concise Pill Strip + Dual CTAs */}
             <div className="min-w-0 flex-1 space-y-3.5">
               <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] ink-2">
-                <span className="rounded-full border desk-border bg-white/[0.04] px-2.5 py-0.5">
+                <span className="rounded-full border desk-border bg-[var(--vd-pill-bg)] px-2.5 py-0.5">
                   {profileTag}
                 </span>
-                <span className="rounded-full border desk-border bg-white/[0.04] px-2.5 py-0.5">
+                <span className="rounded-full border desk-border bg-[var(--vd-pill-bg)] px-2.5 py-0.5">
                   {routeTag}
                 </span>
-                <span className="rounded-full border desk-border bg-white/[0.04] px-2.5 py-0.5">
+                <span className="rounded-full border desk-border bg-[var(--vd-pill-bg)] px-2.5 py-0.5">
                   {issueStructureTag}
                 </span>
-                <span className="rounded-full border desk-border bg-white/[0.04] px-2.5 py-0.5">
+                <span className="rounded-full border desk-border bg-[var(--vd-pill-bg)] px-2.5 py-0.5">
                   v{deal.calc_version}
                 </span>
-                <span className="rounded-full border desk-border bg-white/[0.04] px-2.5 py-0.5 tone-brass">
+                <span className="rounded-full border desk-border bg-[var(--vd-pill-bg)] px-2.5 py-0.5 tone-brass">
                   Human Sign-Off Required
                 </span>
                 {deal.role_context.capital_base.masked && (
@@ -530,7 +553,7 @@ export function CommandHeader({
             type="button"
             data-pipeline-trigger="true"
             onClick={() => setPipelineOpen((v) => !v)}
-            className="hidden lg:inline-flex items-center gap-2 rounded-full border desk-border bg-white/[0.03] px-3 py-1.5 text-xs ink-2 hover:ink hover:border-[var(--vd-hairline-strong)] whitespace-nowrap shrink-0 transition-colors mb-1.5"
+            className="hidden lg:inline-flex items-center gap-2 rounded-full border desk-border bg-[var(--vd-pill-bg)] px-3 py-1.5 text-xs ink-2 hover:ink hover:border-[var(--vd-hairline-strong)] whitespace-nowrap shrink-0 transition-colors mb-1.5"
           >
             <ShieldCheck className="h-3.5 w-3.5 tone-sage stroke-[1.6]" />
             <span className="font-num">{readyStages}/7 Pipeline</span>

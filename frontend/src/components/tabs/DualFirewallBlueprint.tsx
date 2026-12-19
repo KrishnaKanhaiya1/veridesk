@@ -615,7 +615,7 @@ export function DualFirewallBlueprint({
       </div>
 
       {/* Live 60fps HTML5 Canvas Stage */}
-      <div className="rounded-xl border desk-border bg-[#040814]/65 overflow-x-auto p-2 sm:p-3">
+      <div className="rounded-xl border desk-border desk-sunk overflow-x-auto p-2 sm:p-3">
         <canvas
           ref={canvasRef}
           data-firewall-canvas="true"
@@ -625,7 +625,7 @@ export function DualFirewallBlueprint({
       </div>
 
       {/* Scrolling ECU-Style Hex Telemetry Console */}
-      <div className="rounded-xl border desk-border bg-[#030610]/72 px-4 py-3 font-mono text-[11px] space-y-1.5 overflow-hidden">
+      <div className="rounded-xl border desk-border desk-sunk px-4 py-3 font-mono text-[11px] space-y-1.5 overflow-hidden">
         <div className="flex items-center justify-between text-[11px] border-b desk-border pb-1.5 mb-2">
           <span className="inline-flex items-center gap-2 tone-sage">
             <ShieldCheck className="h-3.5 w-3.5 stroke-[1.8]" />

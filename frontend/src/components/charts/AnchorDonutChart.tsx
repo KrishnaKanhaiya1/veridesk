@@ -130,8 +130,10 @@ export function AnchorDonutChart({
                         ? "rgba(15,23,42,0.14)"
                         : "rgba(255,255,255,0.18)",
                       borderRadius: "8px",
+                      color: isLight ? "#0F172A" : "#F8FAFC",
                       fontSize: "12px",
                     }}
+                    itemStyle={{ color: isLight ? "#334155" : "#CBD5E1" }}
                     formatter={(value) => [`${Number(value).toFixed(2)}%`, "Share"]}
                   />
                 </PieChart>

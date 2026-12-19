@@ -73,7 +73,7 @@ export function FinancialsChart({
       : fullYearPeriods[0] || "Reported";
   const dynamicSubtitle =
     hasAnyStub && showStub && stubRow
-      ? `${spanLabel} audited plus ${stubRow.period}${hasStubLoss ? " — loss stub excluded from P/E" : ""}`
+      ? `${spanLabel} audited + ${stubRow.period}`
       : `${spanLabel} audited restated financials (₹ Cr)`;
 
   // Explicit high-contrast colors per theme (fixes SME Light Mode bars vanishing!)
@@ -91,15 +91,20 @@ export function FinancialsChart({
   return (
     <div className="flex flex-col justify-between gap-5 h-full">
       {/* Editorial Header + Interactive Borea-Style Signal Toggle Pills */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+        <div className="min-w-0">
           <h2 className="text-base font-semibold ink">
             Restated financial trajectory
           </h2>
-          <p className="mt-0.5 text-xs ink-muted">{dynamicSubtitle}</p>
+          <p className="mt-0.5 text-xs ink-muted whitespace-nowrap truncate">
+            {dynamicSubtitle}
+            {hasAnyStub && showStub && hasStubLoss && (
+              <span className="tone-vermilion/90"> · loss excluded from P/E</span>
+            )}
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div className="flex flex-nowrap items-center gap-1.5 text-[11px] shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -107,9 +112,9 @@ export function FinancialsChart({
               setShowRevenue((v) => !v);
             }}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium transition-all",
+              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-medium whitespace-nowrap transition-all",
               showRevenue
-                ? "desk-border-strong bg-white/[0.06] ink"
+                ? "desk-border-strong bg-[var(--vd-pill-active-bg)] ink"
                 : "desk-border opacity-45 ink-muted"
             )}
           >
@@ -127,9 +132,9 @@ export function FinancialsChart({
               setShowEbitda((v) => !v);
             }}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium transition-all",
+              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-medium whitespace-nowrap transition-all",
               showEbitda
-                ? "desk-border-strong bg-white/[0.06] ink"
+                ? "desk-border-strong bg-[var(--vd-pill-active-bg)] ink"
                 : "desk-border opacity-45 ink-muted"
             )}
           >
@@ -147,9 +152,9 @@ export function FinancialsChart({
               setShowPat((v) => !v);
             }}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium transition-all",
+              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-medium whitespace-nowrap transition-all",
               showPat
-                ? "desk-border-strong bg-white/[0.06] ink"
+                ? "desk-border-strong bg-[var(--vd-pill-active-bg)] ink"
                 : "desk-border opacity-45 ink-muted"
             )}
           >
@@ -168,7 +173,7 @@ export function FinancialsChart({
                 setShowStub((v) => !v);
               }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium transition-all",
+                "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-medium whitespace-nowrap transition-all",
                 showStub
                   ? "border-[var(--vd-vermilion-border)] bg-[var(--vd-vermilion-soft)] tone-vermilion"
                   : "desk-border opacity-45 ink-muted"
@@ -188,7 +193,7 @@ export function FinancialsChart({
       </div>
 
       {/* Luminous Grouped Bar Chart */}
-      <div className="h-[252px] w-full min-w-0">
+      <div className="h-[234px] w-full min-w-0">
         {mounted ? (
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
@@ -355,13 +360,24 @@ export function FinancialsChart({
                         <g>
                           <line
                             x1={cx}
-                            y1={topY - 22}
+                            y1={topY - 20}
                             x2={cx}
                             y2={topY - 2}
                             stroke={lossColor}
+                            strokeWidth={1.1}
+                          />
+                          <rect
+                            x={cx - 46}
+                            y={labelY - 14}
+                            width={92}
+                            height={20}
+                            rx={10}
+                            fill={isLight ? "rgba(255,241,242,0.95)" : "rgba(40,8,18,0.9)"}
+                            stroke={lossColor}
+                            strokeOpacity={0.55}
                             strokeWidth={1}
                           />
-                          <circle cx={cx - 42} cy={labelY - 4} r={3.2} fill={lossColor}>
+                          <circle cx={cx - 36} cy={labelY - 4} r={2.8} fill={lossColor}>
                             {!prefersReduced && (
                               <animate
                                 attributeName="opacity"
@@ -372,11 +388,11 @@ export function FinancialsChart({
                             )}
                           </circle>
                           <text
-                            x={cx + 2}
+                            x={cx + 5}
                             y={labelY}
                             textAnchor="middle"
                             fill={lossColor}
-                            fontSize={12}
+                            fontSize={11}
                             fontWeight={600}
                           >
                             {`−₹${Math.abs(n).toFixed(2)} Cr`}

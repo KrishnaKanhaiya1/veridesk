@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowLeft,
@@ -66,11 +66,13 @@ interface GuidedTourOverlayProps {
   onToggleDemo: () => void;
   onStepChange: (idx: number) => void;
   onExecuteCheckpoint: (cp: TourCheckpoint) => void;
+  onClose: () => void;
 }
 
 /**
  * Sleek floating bottom-center frosted glass Director Dock (<= 48px height).
- * Never overlaps charts at 1366x768.
+ * Minimized by default into the top Command Bar "Tour" button so it never overlaps
+ * controls; expands when the user clicks "Tour" or "Play 60s Live Demo".
  */
 export function GuidedTourOverlay({
   open,
@@ -80,9 +82,9 @@ export function GuidedTourOverlay({
   onToggleDemo,
   onStepChange,
   onExecuteCheckpoint,
+  onClose,
 }: GuidedTourOverlayProps) {
   const prefersReduced = useReducedMotion();
-  const [collapsed, setCollapsed] = useState(false);
   const cp = JUDGE_CHECKPOINTS[stepIndex] || JUDGE_CHECKPOINTS[0];
 
   return (
@@ -102,7 +104,7 @@ export function GuidedTourOverlay({
           {/* Progress rail */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-white/[0.08] overflow-hidden"
+            className="pointer-events-none absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-[var(--vd-hairline)] overflow-hidden"
           >
             <div
               className="h-full rounded-full bg-gradient-to-r from-[#3B82F6] via-[#E5A952] to-[#34D399] transition-[width] duration-100 ease-linear"
@@ -116,98 +118,89 @@ export function GuidedTourOverlay({
             />
           </div>
 
-          {collapsed ? (
+          <div className="flex flex-nowrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setCollapsed(false)}
-              className="inline-flex items-center gap-2 text-xs font-medium ink hover:tone-brass whitespace-nowrap px-1"
+              data-autoplay-demo-btn="true"
+              onClick={onToggleDemo}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors",
+                demoPlaying
+                  ? "border border-[var(--vd-brass-border)] bg-[var(--vd-brass-soft)] tone-brass"
+                  : "btn-primary"
+              )}
             >
-              <Play className="h-3 w-3 tone-brass fill-current" />
-              <span>Act {cp.step}/5 · {cp.title}</span>
+              {demoPlaying ? (
+                <>
+                  <Pause className="h-3 w-3 stroke-[2.2]" />
+                  <span>Pause Demo</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3 w-3 fill-current" />
+                  <span>Play 60s Live Demo</span>
+                </>
+              )}
             </button>
-          ) : (
-            <div className="flex flex-nowrap items-center gap-2.5">
+
+            <span className="h-4 w-px bg-[var(--vd-hairline)] shrink-0" />
+
+            <span className="font-mono text-[11px] tone-brass font-medium whitespace-nowrap shrink-0">
+              Act {cp.step}/5
+            </span>
+
+            <div className="min-w-0 flex items-center gap-2">
+              <span className="text-xs font-medium ink whitespace-nowrap">
+                {cp.title}
+              </span>
+              <span className="hidden xl:inline text-xs ink-muted truncate max-w-[260px]">
+                {cp.caption}
+              </span>
+            </div>
+
+            <span className="h-4 w-px bg-[var(--vd-hairline)] shrink-0" />
+
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                data-autoplay-demo-btn="true"
-                onClick={onToggleDemo}
-                className={cn(
-                  "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors",
-                  demoPlaying
-                    ? "border border-[var(--vd-brass-border)] bg-[var(--vd-brass-soft)] tone-brass"
-                    : "btn-primary"
-                )}
+                disabled={stepIndex === 0}
+                onClick={() => {
+                  const prevIdx = Math.max(0, stepIndex - 1);
+                  onStepChange(prevIdx);
+                  onExecuteCheckpoint(JUDGE_CHECKPOINTS[prevIdx]);
+                }}
+                aria-label="Previous act"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full btn-ghost disabled:opacity-35"
               >
-                {demoPlaying ? (
-                  <>
-                    <Pause className="h-3 w-3 stroke-[2.2]" />
-                    <span>Pause Demo</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-3 w-3 fill-current" />
-                    <span>Play 60s Live Demo</span>
-                  </>
-                )}
+                <ArrowLeft className="h-3.5 w-3.5 stroke-[1.6]" />
               </button>
 
-              <span className="h-4 w-px bg-[var(--vd-hairline)] shrink-0" />
+              <button
+                type="button"
+                disabled={stepIndex === JUDGE_CHECKPOINTS.length - 1}
+                onClick={() => {
+                  const nextIdx = Math.min(JUDGE_CHECKPOINTS.length - 1, stepIndex + 1);
+                  onStepChange(nextIdx);
+                  onExecuteCheckpoint(JUDGE_CHECKPOINTS[nextIdx]);
+                }}
+                aria-label="Next act"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full btn-ghost disabled:opacity-35"
+              >
+                <ArrowRight className="h-3.5 w-3.5 stroke-[1.6]" />
+              </button>
 
-              <span className="font-mono text-[11px] tone-brass font-medium whitespace-nowrap shrink-0">
-                Act {cp.step}/5
-              </span>
-
-              <div className="min-w-0 flex items-center gap-2">
-                <span className="text-xs font-medium ink whitespace-nowrap">
-                  {cp.title}
-                </span>
-                <span className="hidden xl:inline text-xs ink-muted truncate max-w-[260px]">
-                  {cp.caption}
-                </span>
-              </div>
-
-              <span className="h-4 w-px bg-[var(--vd-hairline)] shrink-0" />
-
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  disabled={stepIndex === 0}
-                  onClick={() => {
-                    const prevIdx = Math.max(0, stepIndex - 1);
-                    onStepChange(prevIdx);
-                    onExecuteCheckpoint(JUDGE_CHECKPOINTS[prevIdx]);
-                  }}
-                  aria-label="Previous act"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full btn-ghost disabled:opacity-35"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5 stroke-[1.6]" />
-                </button>
-
-                <button
-                  type="button"
-                  disabled={stepIndex === JUDGE_CHECKPOINTS.length - 1}
-                  onClick={() => {
-                    const nextIdx = Math.min(JUDGE_CHECKPOINTS.length - 1, stepIndex + 1);
-                    onStepChange(nextIdx);
-                    onExecuteCheckpoint(JUDGE_CHECKPOINTS[nextIdx]);
-                  }}
-                  aria-label="Next act"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full btn-ghost disabled:opacity-35"
-                >
-                  <ArrowRight className="h-3.5 w-3.5 stroke-[1.6]" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCollapsed(true)}
-                  aria-label="Minimize demo dock"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full ink-muted hover:ink transition-colors"
-                >
-                  <ChevronDown className="h-3.5 w-3.5 stroke-[1.6]" />
-                </button>
-              </div>
+              <button
+                type="button"
+                data-close-tour-btn="true"
+                onClick={onClose}
+                aria-label="Minimize demo dock"
+                title="Minimize tour dock"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full ink-muted hover:ink transition-colors"
+              >
+                <ChevronDown className="h-3.5 w-3.5 stroke-[1.6]" />
+              </button>
             </div>
-          )}
+          </div>
         </motion.aside>
       )}
     </AnimatePresence>

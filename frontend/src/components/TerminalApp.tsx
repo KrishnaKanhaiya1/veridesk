@@ -42,7 +42,7 @@ import {
   injectConflict,
   simulateBid,
 } from "@/lib/api";
-import { deriveLiveExposure } from "@/lib/utils";
+import { cn, deriveLiveExposure } from "@/lib/utils";
 import { DealState, DemoProfile, TabKey, UserRole } from "@/types/veridesk";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -96,7 +96,7 @@ function subscribeTheme(onChange: () => void) {
 }
 
 function getThemeSnapshot(): "obsidian" | "light" {
-  return window.localStorage.getItem("veridesk_theme") === "light"
+  return window.localStorage.getItem("veridesk_theme_v2") === "light"
     ? "light"
     : "obsidian";
 }
@@ -125,7 +125,7 @@ export function TerminalApp() {
 
   const [uploadFocused, setUploadFocused] = useState(false);
   const [inspectSlotId, setInspectSlotId] = useState<string | null>(null);
-  const [tourOpen] = useState(true);
+  const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [introReplayCount, setIntroReplayCount] = useState(0);
@@ -153,7 +153,9 @@ export function TerminalApp() {
   }, [clearDemoSubTimers]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("theme-light", theme === "light");
+    const isLight = theme === "light";
+    document.documentElement.classList.toggle("theme-light", isLight);
+    document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
   }, [theme]);
 
   useEffect(() => {
@@ -190,8 +192,9 @@ export function TerminalApp() {
   const handleToggleTheme = () => {
     playGlassTap();
     const next = theme === "obsidian" ? "light" : "obsidian";
-    window.localStorage.setItem("veridesk_theme", next);
+    window.localStorage.setItem("veridesk_theme_v2", next);
     document.documentElement.classList.toggle("theme-light", next === "light");
+    document.documentElement.setAttribute("data-theme", next === "light" ? "light" : "dark");
     window.dispatchEvent(new Event(THEME_EVENT));
   };
 
@@ -385,8 +388,10 @@ export function TerminalApp() {
         return;
       }
       if (action === "toggle_tour") {
-        setTourStep(0);
-        setDemoPlaying((p) => !p);
+        setTourOpen((prev) => {
+          if (prev && demoPlaying) stopDemo();
+          return !prev;
+        });
         return;
       }
       if (action === "download_excel") {
@@ -513,7 +518,7 @@ export function TerminalApp() {
         }, 320);
       }
     },
-    [activeRole, deal, handleOpenUpload, pushToast, triggerDownloadFromPalette]
+    [activeRole, deal, demoPlaying, handleOpenUpload, pushToast, stopDemo, triggerDownloadFromPalette]
   );
 
   const handleExecuteCheckpoint = useCallback(
@@ -625,6 +630,7 @@ export function TerminalApp() {
       stopDemo();
       return;
     }
+    setTourOpen(true);
     setDemoProgress(0);
     setTourStep(0);
     setDemoPlaying(true);
@@ -661,13 +667,13 @@ export function TerminalApp() {
     <div
       className="min-h-screen bg-transparent relative text-[var(--vd-ink)]"
       data-aura={`aura-${shaderVariant}`}
-      data-theme={theme}
+      data-theme={theme === "light" ? "light" : "dark"}
     >
       {/* Fixed WebGL Fluid Silk Shader Backdrop at z-0 (ALWAYS visible behind frosted glass) */}
       <ShaderBackdrop variant={shaderVariant} theme={theme} />
 
-      {/* 3.0s Cinema Opening Curtain */}
-      <IntroSequence replayCount={introReplayCount} />
+      {/* 2× Re-Paced 6.06s Cinema Opening Curtain */}
+      <IntroSequence replayCount={introReplayCount} theme={theme} />
 
       {/* Transparent Foreground Shell strictly at z-10 */}
       <div className="relative z-10 flex min-h-screen flex-col bg-transparent">
@@ -713,6 +719,7 @@ export function TerminalApp() {
               loading={loading}
               sfxOn={sfxOn}
               demoPlaying={demoPlaying}
+              tourOpen={tourOpen}
               onSelectProfile={handleSelectProfile}
               onOpenUpload={handleOpenUpload}
               onChangeRole={handleChangeRole}
@@ -723,6 +730,13 @@ export function TerminalApp() {
               }}
               onToggleTheme={handleToggleTheme}
               onToggleSfx={handleToggleSfx}
+              onToggleTour={() => {
+                playGlassTap();
+                setTourOpen((prev) => {
+                  if (prev && demoPlaying) stopDemo();
+                  return !prev;
+                });
+              }}
               onOpenPalette={() => {
                 playGlassTap();
                 setPaletteOpen(true);
@@ -734,7 +748,12 @@ export function TerminalApp() {
               }}
             />
 
-            <main className="mx-auto w-full max-w-[1360px] flex-1 bg-transparent px-4 sm:px-6 pt-6 pb-24">
+            <main
+              className={cn(
+                "mx-auto w-full max-w-[1360px] flex-1 bg-transparent px-4 sm:px-6 pt-6",
+                tourOpen ? "pb-24" : "pb-12"
+              )}
+            >
               <AnimatePresence mode="wait">
                 <motion.div
                   key={`${deal.deal_id}-${activeTab}`}
@@ -813,6 +832,10 @@ export function TerminalApp() {
                 setTourStep(idx);
               }}
               onExecuteCheckpoint={handleExecuteCheckpoint}
+              onClose={() => {
+                if (demoPlaying) stopDemo();
+                setTourOpen(false);
+              }}
             />
           </>
         ) : null}

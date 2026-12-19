@@ -586,8 +586,20 @@ export function DeliverablesAuditTab({
                     </div>
                   ) : (
                     <>
+                      {activeSection.section_index === 10 &&
+                        /^\[DECISION SUPPORT DRAFT[^\]]*\]/i.test(activeSection.ai_narrative.trim()) && (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--vd-brass-border)] bg-[var(--vd-brass-soft)] px-2.5 py-0.5 font-mono text-[11px] font-medium tone-brass">
+                            Decision support draft · Human approval required
+                          </span>
+                        )}
                       <p className="text-[14px] leading-[1.68] ink max-w-[68ch]">
-                        {cleanBracketTags(activeSection.ai_narrative)}
+                        {cleanBracketTags(
+                          activeSection.section_index === 10
+                            ? activeSection.ai_narrative
+                                .trim()
+                                .replace(/^\[DECISION SUPPORT DRAFT[^\]]*\]\s*/i, "")
+                            : activeSection.ai_narrative
+                        )}
                       </p>
 
                       {activeSection.verified_facts.length > 0 && (
@@ -755,7 +767,7 @@ export function DeliverablesAuditTab({
                       {lintResult.allowed_count} allowed
                     </span>
                   </div>
-                  <div className="relative overflow-hidden rounded-lg border desk-border bg-[#040814]/70 p-2.5 font-mono leading-relaxed">
+                  <div className="relative overflow-hidden rounded-lg border desk-border desk-sunk p-2.5 font-mono leading-relaxed">
                     {linterScanning && !prefersReduced && (
                       <motion.div
                         key={`lint-laser-${linterRunKey}`}
@@ -814,7 +826,7 @@ export function DeliverablesAuditTab({
                             "rounded-md border px-2 py-1 font-mono text-[10px] font-semibold whitespace-nowrap shrink-0 transition-colors",
                             isVerified
                               ? "border-[var(--vd-sage-border)] bg-[var(--vd-sage-soft)] tone-sage shadow-[0_0_12px_-4px_rgba(52,211,153,0.7)]"
-                              : "desk-border bg-white/[0.04] ink-muted"
+                              : "desk-border bg-[var(--vd-pill-bg)] ink-muted"
                           )}
                         >
                           {nodeLabel}
@@ -830,7 +842,7 @@ export function DeliverablesAuditTab({
                             }}
                             className={cn(
                               "h-[2px] w-4 flex-1 min-w-[10px] origin-left rounded-full",
-                              isVerified ? "bg-[var(--vd-sage)]" : "bg-white/[0.12]"
+                              isVerified ? "bg-[var(--vd-sage)]" : "bg-[var(--vd-hairline-strong)]"
                             )}
                           />
                         )}
@@ -1101,7 +1113,7 @@ export function DeliverablesAuditTab({
                             <p className="font-medium ink">
                               {sysName.replace(/_/g, " ")}
                             </p>
-                            <p className="mt-1 text-xs ink-muted max-w-xl leading-relaxed">
+                            <p className="mt-1 text-xs ink-muted max-w-md leading-relaxed">
                               {m.methodology_note}
                             </p>
                             {traps && (

@@ -247,14 +247,23 @@ export function ShaderBackdrop({ variant, theme }: ShaderBackdropProps) {
     const startTime = performance.now();
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      let maxDpr = 1.25;
+      if (gl && !gl.isContextLost()) {
+        try {
+          const r = String(gl.getParameter(gl.RENDERER) || "").toLowerCase();
+          if (r.includes("swiftshader") || r.includes("software") || r.includes("llvmpipe")) {
+            maxDpr = 0.75;
+          }
+        } catch {}
+      }
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       width = Math.max(1, window.innerWidth);
       height = Math.max(1, window.innerHeight);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
-      if (gl) {
+      if (gl && !gl.isContextLost()) {
         gl.viewport(0, 0, canvas.width, canvas.height);
       }
     };
@@ -263,6 +272,11 @@ export function ShaderBackdrop({ variant, theme }: ShaderBackdropProps) {
       mouseTarget.x = e.clientX / Math.max(1, window.innerWidth);
       mouseTarget.y = 1 - e.clientY / Math.max(1, window.innerHeight);
     };
+
+    const toCss = (c: Vec3, a: number) =>
+      `rgba(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)}, ${a.toFixed(3)})`;
+
+    let contextLost = false;
 
     if (gl) {
       const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
@@ -298,18 +312,40 @@ export function ShaderBackdrop({ variant, theme }: ShaderBackdropProps) {
           canvas.dataset.shaderReady = "true";
           canvas.dataset.shaderMode = "webgl";
 
-          const drawGL = (nowMs: number) => {
-            const targetPal =
-              themeRef.current === "light"
-                ? LIGHT_PALETTES[variantRef.current]
-                : DARK_PALETTES[variantRef.current];
+          let lastIsLight = themeRef.current === "light";
 
-            lerpVec3(curBase, targetPal.base, 0.035);
-            lerpVec3(curA, targetPal.colorA, 0.035);
-            lerpVec3(curB, targetPal.colorB, 0.035);
-            lerpVec3(curC, targetPal.colorC, 0.035);
-            curIntensity += (targetPal.intensity - curIntensity) * 0.035;
-            curIsLight += ((themeRef.current === "light" ? 1 : 0) - curIsLight) * 0.06;
+          const drawGL = (nowMs: number) => {
+            if (contextLost || gl.isContextLost()) return;
+            const nowIsLight = themeRef.current === "light";
+            const targetPal = nowIsLight
+              ? LIGHT_PALETTES[variantRef.current]
+              : DARK_PALETTES[variantRef.current];
+
+            // Snap palette immediately on theme polarity switch (no murky grey mid-lerp!)
+            if (nowIsLight !== lastIsLight) {
+              lastIsLight = nowIsLight;
+              curBase[0] = targetPal.base[0];
+              curBase[1] = targetPal.base[1];
+              curBase[2] = targetPal.base[2];
+              curA[0] = targetPal.colorA[0];
+              curA[1] = targetPal.colorA[1];
+              curA[2] = targetPal.colorA[2];
+              curB[0] = targetPal.colorB[0];
+              curB[1] = targetPal.colorB[1];
+              curB[2] = targetPal.colorB[2];
+              curC[0] = targetPal.colorC[0];
+              curC[1] = targetPal.colorC[1];
+              curC[2] = targetPal.colorC[2];
+              curIntensity = targetPal.intensity;
+              curIsLight = nowIsLight ? 1 : 0;
+            } else {
+              lerpVec3(curBase, targetPal.base, 0.045);
+              lerpVec3(curA, targetPal.colorA, 0.045);
+              lerpVec3(curB, targetPal.colorB, 0.045);
+              lerpVec3(curC, targetPal.colorC, 0.045);
+              curIntensity += (targetPal.intensity - curIntensity) * 0.045;
+              curIsLight += ((nowIsLight ? 1 : 0) - curIsLight) * 0.15;
+            }
 
             mouseSmooth.x += (mouseTarget.x - mouseSmooth.x) * 0.08;
             mouseSmooth.y += (mouseTarget.y - mouseSmooth.y) * 0.08;
@@ -336,7 +372,7 @@ export function ShaderBackdrop({ variant, theme }: ShaderBackdropProps) {
           };
 
           const start = () => {
-            if (running || document.hidden || prefersReduced) return;
+            if (running || document.hidden || prefersReduced || contextLost) return;
             running = true;
             rafId = window.requestAnimationFrame(loop);
           };
@@ -348,12 +384,29 @@ export function ShaderBackdrop({ variant, theme }: ShaderBackdropProps) {
             }
           };
           const onVis = () => (document.hidden ? stop() : start());
+          const onContextLost = (e: Event) => {
+            e.preventDefault();
+            contextLost = true;
+            canvas.dataset.shaderMode = "css-silk-fallback";
+            canvas.style.opacity = "0";
+            stop();
+          };
+          const onContextRestored = () => {
+            contextLost = false;
+            canvas.dataset.shaderMode = "webgl";
+            canvas.style.opacity = "1";
+            resize();
+            drawGL(performance.now());
+            start();
+          };
 
           resize();
           drawGL(performance.now());
           window.addEventListener("resize", resize, { passive: true });
           window.addEventListener("pointermove", onPointerMove, { passive: true });
           document.addEventListener("visibilitychange", onVis);
+          canvas.addEventListener("webglcontextlost", onContextLost);
+          canvas.addEventListener("webglcontextrestored", onContextRestored);
           start();
 
           return () => {
@@ -361,10 +414,14 @@ export function ShaderBackdrop({ variant, theme }: ShaderBackdropProps) {
             window.removeEventListener("resize", resize);
             window.removeEventListener("pointermove", onPointerMove);
             document.removeEventListener("visibilitychange", onVis);
-            gl.deleteProgram(prog);
-            gl.deleteShader(vs);
-            gl.deleteShader(fs);
-            gl.deleteBuffer(buf);
+            canvas.removeEventListener("webglcontextlost", onContextLost);
+            canvas.removeEventListener("webglcontextrestored", onContextRestored);
+            if (!gl.isContextLost()) {
+              gl.deleteProgram(prog);
+              gl.deleteShader(vs);
+              gl.deleteShader(fs);
+              gl.deleteBuffer(buf);
+            }
           };
         }
       }
@@ -375,9 +432,6 @@ export function ShaderBackdrop({ variant, theme }: ShaderBackdropProps) {
     if (!ctx) return;
     canvas.dataset.shaderReady = "true";
     canvas.dataset.shaderMode = "fallback-2d";
-
-    const toCss = (c: Vec3, a: number) =>
-      `rgba(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)}, ${a.toFixed(3)})`;
 
     const draw2D = (nowMs: number) => {
       const targetPal =
@@ -444,13 +498,32 @@ export function ShaderBackdrop({ variant, theme }: ShaderBackdropProps) {
     };
   }, [prefersReduced]);
 
+  const cssFallbackBg =
+    theme === "light"
+      ? variant === "blocked"
+        ? "radial-gradient(ellipse 65% 55% at 22% 28%, rgba(254,205,211,0.72), transparent 70%), radial-gradient(ellipse 60% 55% at 78% 72%, rgba(253,230,138,0.45), transparent 72%), #F8F1F2"
+        : variant === "sme"
+          ? "radial-gradient(ellipse 65% 55% at 22% 28%, rgba(167,243,208,0.65), transparent 70%), radial-gradient(ellipse 60% 55% at 78% 72%, rgba(204,251,241,0.6), transparent 72%), #F0F7F4"
+          : "radial-gradient(ellipse 65% 55% at 22% 28%, rgba(199,210,254,0.7), transparent 70%), radial-gradient(ellipse 60% 55% at 78% 72%, rgba(254,243,199,0.5), transparent 72%), #F1F5F9"
+      : variant === "blocked"
+        ? "radial-gradient(ellipse 65% 55% at 22% 28%, rgba(220,38,38,0.48), transparent 70%), radial-gradient(ellipse 60% 55% at 78% 68%, rgba(136,19,55,0.55), transparent 72%), radial-gradient(ellipse 45% 40% at 55% 18%, rgba(245,158,11,0.22), transparent 68%), #0B0306"
+        : variant === "sme"
+          ? "radial-gradient(ellipse 65% 55% at 22% 28%, rgba(4,120,87,0.48), transparent 70%), radial-gradient(ellipse 60% 55% at 78% 68%, rgba(13,148,136,0.42), transparent 72%), radial-gradient(ellipse 45% 40% at 55% 18%, rgba(52,211,153,0.2), transparent 68%), #030A09"
+          : "radial-gradient(ellipse 65% 55% at 24% 30%, rgba(29,78,216,0.5), transparent 70%), radial-gradient(ellipse 60% 55% at 76% 68%, rgba(109,40,217,0.46), transparent 72%), radial-gradient(ellipse 42% 38% at 56% 18%, rgba(217,119,6,0.24), transparent 68%), #030610";
+
   return (
-    <canvas
-      ref={canvasRef}
+    <div
       aria-hidden="true"
-      data-shader-backdrop="true"
-      data-shader-variant={variant}
-      className="pointer-events-none fixed inset-0 z-0 h-full w-full"
-    />
+      className="pointer-events-none fixed inset-0 z-0 h-full w-full transition-[background] duration-700"
+      style={{ background: cssFallbackBg }}
+    >
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        data-shader-backdrop="true"
+        data-shader-variant={variant}
+        className="pointer-events-none fixed inset-0 h-full w-full transition-opacity duration-500"
+      />
+    </div>
   );
 }

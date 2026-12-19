@@ -40,7 +40,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts([{ ...toast, id }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
+    }, 2800);
   }, []);
 
   const dotStyles: Record<ToastTone, string> = {
@@ -56,7 +56,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div
         aria-live="polite"
         data-toast-region="true"
-        className="fixed bottom-16 right-5 z-[70] flex w-full max-w-[336px] flex-col gap-2 pointer-events-none"
+        className="fixed top-[68px] right-5 z-[70] flex w-full max-w-[320px] flex-col gap-2 pointer-events-none"
       >
         <AnimatePresence>
           {toasts.map((t) => (
@@ -68,7 +68,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               exit={{ opacity: 0, y: 6 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={() => dismiss(t.id)}
-              className="pointer-events-auto cursor-pointer rounded-md border desk-border-strong desk-surface px-3.5 py-2.5"
+              className="pointer-events-auto cursor-pointer rounded-lg border desk-border-strong toast-glass px-3 py-2"
               style={{ boxShadow: "var(--vd-shadow-float)" }}
             >
               <div className="flex items-start gap-2.5">
