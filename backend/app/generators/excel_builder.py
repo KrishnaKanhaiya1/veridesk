@@ -429,7 +429,8 @@ def generate_excel_workbook(
 
     r_q1_pe = r
     f_q1_pe = f"=IF(ISNUMBER(E{r_pat}),IF(E{r_pat}>0,IF(ISNUMBER(C{r_pb}),IF(C{r_post_sh}>0,C{r_pb}/((E{r_pat}*10000000)/C{r_post_sh}),\"NA\"),\"NA\"),\"NOT_APPLICABLE\"),\"NOT_APPLICABLE\")"
-    r = _style_row(ws1, r, ["Q1 FY27 Stub P/E", "Negative/Stub Guarded", f_q1_pe, "-", "x", "Blocked when stub loss / non-comparable"], [None, None, FMT_MULT], zebra=False)
+    stub_pe_label = "Q1 FY27 Stub P/E" if has_stub else "Stub Period P/E (N/A)"
+    r = _style_row(ws1, r, [stub_pe_label, "Negative/Stub Guarded", f_q1_pe, "-", "x", "Blocked when stub loss / non-comparable"], [None, None, FMT_MULT], zebra=False)
 
     r_ev = r
     f_ev = f"=IF(ISNUMBER(C{r_mcap}),IF(ISNUMBER(D{r_tot_d}),IF(ISNUMBER(D{r_cash}),C{r_mcap}+D{r_tot_d}-D{r_cash},\"NA\"),\"NA\"),\"BLOCKED\")"

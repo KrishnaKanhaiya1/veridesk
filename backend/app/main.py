@@ -259,6 +259,8 @@ def api_simulate_bid(
     req: SimulateBidRequest,
     role: str = Query(default="IC_APPROVER"),
 ) -> Dict[str, Any]:
+    if role.strip().upper() == "AUDITOR":
+        raise HTTPException(status_code=403, detail="AUDITOR role is read-only and cannot simulate bids.")
     try:
         session = store.simulate_bid(
             deal_id=deal_id,
