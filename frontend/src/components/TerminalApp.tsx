@@ -11,7 +11,6 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { TerminalSkeleton } from "@/components/common/SkeletonCard";
 import { useToast } from "@/components/common/ToastProvider";
-import { AmbientCanvas, AuraVariant } from "@/components/layout/AmbientCanvas";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import {
   CommandPalette,
@@ -23,7 +22,13 @@ import {
   TourCheckpoint,
 } from "@/components/layout/GuidedTourOverlay";
 import { IntroSequence } from "@/components/motion/IntroSequence";
-import { LivingStageCanvas } from "@/components/motion/LivingStageCanvas";
+import { ShaderBackdrop, ShaderVariant } from "@/components/motion/ShaderBackdrop";
+import {
+  playBlockThud,
+  playGlassTap,
+  playVerifyChord,
+  setSfxEnabled,
+} from "@/components/motion/sound";
 import { AnalyticsPolicyTab } from "@/components/tabs/AnalyticsPolicyTab";
 import { CitedFactsTab } from "@/components/tabs/CitedFactsTab";
 import { ConflictsOverrideTab } from "@/components/tabs/ConflictsOverrideTab";
@@ -37,11 +42,11 @@ import {
   injectConflict,
   simulateBid,
 } from "@/lib/api";
-import { cn, deriveLiveExposure } from "@/lib/utils";
+import { deriveLiveExposure } from "@/lib/utils";
 import { DealState, DemoProfile, TabKey, UserRole } from "@/types/veridesk";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
-const DEMO_ACT_DURATION_MS = 8000;
+const DEMO_ACT_DURATION_MS = 8500;
 
 const VALID_PRESETS: DemoProfile[] = [
   "tonbo_mainboard",
@@ -116,10 +121,11 @@ export function TerminalApp() {
   const [loading, setLoading] = useState(true);
   const [wakingSlow, setWakingSlow] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sfxOn, setSfxOn] = useState(false);
 
   const [uploadFocused, setUploadFocused] = useState(false);
   const [inspectSlotId, setInspectSlotId] = useState<string | null>(null);
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tourOpen] = useState(true);
   const [tourStep, setTourStep] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [introReplayCount, setIntroReplayCount] = useState(0);
@@ -163,13 +169,18 @@ export function TerminalApp() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [demoPlaying, stopDemo]);
 
-  // Pause Auto-play immediately if the user clicks anywhere outside the dock
+  // Pause Auto-play immediately if user clicks anywhere outside the dock or hero play button
   useEffect(() => {
     if (!demoPlaying) return;
     const onPointerDown = (e: PointerEvent) => {
       if (!e.isTrusted) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-tour-dock="true"]')) return;
+      if (
+        target?.closest('[data-tour-dock="true"]') ||
+        target?.closest('[data-hero-play-demo="true"]')
+      ) {
+        return;
+      }
       stopDemo();
     };
     window.addEventListener("pointerdown", onPointerDown, true);
@@ -177,10 +188,18 @@ export function TerminalApp() {
   }, [demoPlaying, stopDemo]);
 
   const handleToggleTheme = () => {
+    playGlassTap();
     const next = theme === "obsidian" ? "light" : "obsidian";
     window.localStorage.setItem("veridesk_theme", next);
     document.documentElement.classList.toggle("theme-light", next === "light");
     window.dispatchEvent(new Event(THEME_EVENT));
+  };
+
+  const handleToggleSfx = () => {
+    const next = !sfxOn;
+    setSfxOn(next);
+    setSfxEnabled(next);
+    if (next) playVerifyChord();
   };
 
   const loadDemoProfile = useCallback(
@@ -241,9 +260,11 @@ export function TerminalApp() {
 
   const handleSelectProfile = useCallback(
     async (profile: DemoProfile) => {
+      playGlassTap();
       setUploadFocused(false);
       setInspectSlotId(null);
       await loadDemoProfile(profile, activeRole);
+      if (profile === "adversarial_hard_block") playBlockThud();
       pushToast({
         tone:
           profile === "adversarial_hard_block"
@@ -264,12 +285,14 @@ export function TerminalApp() {
   );
 
   const handleOpenUpload = useCallback(() => {
+    playGlassTap();
     setActiveTab("ingestion");
     setUploadFocused(true);
     window.setTimeout(() => setUploadFocused(false), 2600);
   }, []);
 
   const handleChangeRole = async (nextRole: UserRole) => {
+    playGlassTap();
     setActiveRole(nextRole);
     if (!deal) return;
     setLoading(true);
@@ -300,6 +323,7 @@ export function TerminalApp() {
   };
 
   const handleJumpTab = useCallback((tab: TabKey, sectionId?: string) => {
+    playGlassTap();
     setActiveTab(tab);
     if (sectionId) {
       window.setTimeout(() => {
@@ -310,6 +334,7 @@ export function TerminalApp() {
   }, []);
 
   const handleInspectSlot = useCallback((slotId: string) => {
+    playGlassTap();
     setInspectSlotId(slotId);
     setActiveTab("facts");
   }, []);
@@ -334,6 +359,7 @@ export function TerminalApp() {
         URL.revokeObjectURL(url);
         const refreshed = await fetchDealState(deal.deal_id, activeRole);
         setDeal(refreshed);
+        playVerifyChord();
         pushToast({
           tone: "success",
           title: `Downloaded ${filename}`,
@@ -359,7 +385,8 @@ export function TerminalApp() {
         return;
       }
       if (action === "toggle_tour") {
-        setTourOpen((o) => !o);
+        setTourStep(0);
+        setDemoPlaying((p) => !p);
         return;
       }
       if (action === "download_excel") {
@@ -399,6 +426,7 @@ export function TerminalApp() {
             activeRole
           );
           setDeal(breached);
+          playBlockThud();
           pushToast({
             tone: "error",
             title: `Simulation committed (₹${targetBid} Cr)`,
@@ -445,6 +473,7 @@ export function TerminalApp() {
             activeRole
           );
           setDeal(next);
+          playBlockThud();
           pushToast({
             tone: "error",
             title: "Conflict injected",
@@ -487,7 +516,6 @@ export function TerminalApp() {
     [activeRole, deal, handleOpenUpload, pushToast, triggerDownloadFromPalette]
   );
 
-  // Executes choreography for each Act (used by both manual click and Auto-play Director Mode)
   const handleExecuteCheckpoint = useCallback(
     (cp: TourCheckpoint) => {
       clearDemoSubTimers();
@@ -504,13 +532,11 @@ export function TerminalApp() {
       }
 
       if (cp.step === 2) {
-        if (deal.slots.fy26_pat_cr) {
-          setInspectSlotId("fy26_pat_cr");
-        }
-        if (deal.slots.q1_fy27_pat_cr) {
+        if (deal.slots.fy26_pat_cr) setInspectSlotId("fy26_pat_cr");
+        if (deal.slots.upper_price_band) {
           const t = window.setTimeout(() => {
-            setInspectSlotId("q1_fy27_pat_cr");
-          }, 3400);
+            setInspectSlotId("upper_price_band");
+          }, 3600);
           demoTimersRef.current.push(t);
         }
         return;
@@ -529,13 +555,14 @@ export function TerminalApp() {
         }, 350);
         const tBreach = window.setTimeout(() => {
           setDemoBidPreview(breachBid);
-        }, 1250);
+          playBlockThud();
+        }, 1300);
         const tReturn = window.setTimeout(() => {
           setDemoBidPreview(safeBid);
-        }, 4800);
+        }, 5200);
         const tClear = window.setTimeout(() => {
           setDemoBidPreview(null);
-        }, 7200);
+        }, 7600);
         demoTimersRef.current.push(tScroll, tBreach, tReturn, tClear);
         return;
       }
@@ -553,7 +580,7 @@ export function TerminalApp() {
             '[data-verify-chain-btn="true"]'
           );
           verifyBtn?.click();
-        }, 3600);
+        }, 3700);
         demoTimersRef.current.push(tLint, tVerify);
       }
     },
@@ -593,21 +620,38 @@ export function TerminalApp() {
   }, [demoPlaying, tourStep, handleExecuteCheckpoint, stopDemo, clearDemoSubTimers]);
 
   const handleToggleDemo = useCallback(() => {
+    playGlassTap();
     if (demoPlaying) {
       stopDemo();
       return;
     }
-    setTourOpen(true);
     setDemoProgress(0);
     setTourStep(0);
     setDemoPlaying(true);
   }, [demoPlaying, stopDemo]);
 
-  const auraVariant: AuraVariant = !deal
+  // State-reactive WebGL liquid-silk mood:
+  // - Tonbo default -> Deep Midnight Sapphire + Imperial Plum + Burnished Gold
+  // - Precision Aero SME -> Deep Forest Emerald + Luminous Teal + Ice Mint
+  // - Bid Breach (>100%), Policy FAIL, Adversarial HARD_BLOCK, or Tab 4 open blockers -> Molten Crimson
+  const hasPolicyFail = Boolean(deal?.compliance_checks.some((c) => c.status === "FAIL"));
+  const hasNonCmeBlocker = Boolean(
+    deal?.conflicts.some((c) => c.is_blocking && c.slot_id !== "cme_exposure_cr")
+  );
+  const hasTab4Blocker =
+    activeTab === "conflicts" && Boolean(deal?.hard_block);
+  const isAdversarialBlocked =
+    activeProfile === "adversarial_hard_block" && Boolean(deal?.hard_block);
+
+  const shaderVariant: ShaderVariant = !deal
     ? errorMsg
       ? "blocked"
       : "mainboard"
-    : deal.hard_block || (activeTab === "analytics" && livePreviewBreach)
+    : (activeTab === "analytics" && livePreviewBreach) ||
+        hasPolicyFail ||
+        hasNonCmeBlocker ||
+        hasTab4Blocker ||
+        isAdversarialBlocked
       ? "blocked"
       : deal.deal_profile === "SME"
         ? "sme"
@@ -615,163 +659,164 @@ export function TerminalApp() {
 
   return (
     <div
-      className="min-h-screen bg-transparent text-[var(--vd-ink)] flex flex-col"
-      data-aura={`aura-${auraVariant}`}
+      className="min-h-screen bg-transparent relative text-[var(--vd-ink)]"
+      data-aura={`aura-${shaderVariant}`}
       data-theme={theme}
     >
-      {/* Persistent Intro Curtain & 60fps Living Canvas (never unmount across loading -> ready) */}
+      {/* Fixed WebGL Fluid Silk Shader Backdrop at z-0 (ALWAYS visible behind frosted glass) */}
+      <ShaderBackdrop variant={shaderVariant} theme={theme} />
+
+      {/* 3.0s Cinema Opening Curtain */}
       <IntroSequence replayCount={introReplayCount} />
-      <AmbientCanvas variant={auraVariant} theme={theme} />
-      <LivingStageCanvas variant={auraVariant} theme={theme} />
 
-      {!deal && loading ? (
-        <TerminalSkeleton wakingSlow={wakingSlow} />
-      ) : !deal && errorMsg ? (
-        <div className="flex flex-1 items-center justify-center p-6">
-          <div className="relative z-10 max-w-lg w-full border-t-2 border-t-[var(--vd-vermilion)] desk-surface p-6 space-y-4">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 tone-vermilion shrink-0 mt-0.5 stroke-[1.5]" />
-              <div>
-                <h1 className="text-base font-semibold ink">
-                  Backend connection unavailable
-                </h1>
-                <p className="text-xs ink-muted font-mono mt-0.5">{API_BASE}</p>
+      {/* Transparent Foreground Shell strictly at z-10 */}
+      <div className="relative z-10 flex min-h-screen flex-col bg-transparent">
+        {!deal && loading ? (
+          <TerminalSkeleton wakingSlow={wakingSlow} />
+        ) : !deal && errorMsg ? (
+          <div className="flex flex-1 items-center justify-center p-6">
+            <div className="glass-panel relative overflow-hidden max-w-lg w-full rounded-2xl border border-[var(--vd-vermilion-border)] p-6 space-y-4">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--vd-vermilion)] to-transparent opacity-85"
+              />
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 tone-vermilion shrink-0 mt-0.5 stroke-[1.6]" />
+                <div>
+                  <h1 className="text-base font-semibold ink">
+                    Backend connection unavailable
+                  </h1>
+                  <p className="text-xs ink-muted font-mono mt-0.5">{API_BASE}</p>
+                </div>
               </div>
-            </div>
-            <p className="text-xs ink-2 leading-relaxed">
-              Could not reach the FastAPI engine ({errorMsg}). Start the API server on port 8000 (or wait 30s if the hosted container is waking), then retry.
-            </p>
-            <button
-              type="button"
-              onClick={() => loadDemoProfile(getInitialPreset(), activeRole)}
-              className="btn-primary inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium"
-            >
-              <RefreshCw className="h-3.5 w-3.5 stroke-[1.5]" />
-              Retry connection
-            </button>
-          </div>
-        </div>
-      ) : deal ? (
-        <div className="relative z-10 flex min-h-screen flex-col">
-          <CommandHeader
-            deal={deal}
-            activeProfile={activeProfile}
-            activeRole={activeRole}
-            activeTab={activeTab}
-            theme={theme}
-            loading={loading}
-            onSelectProfile={handleSelectProfile}
-            onOpenUpload={handleOpenUpload}
-            onChangeRole={handleChangeRole}
-            onSelectTab={(tab) => {
-              if (demoPlaying) stopDemo();
-              setActiveTab(tab);
-            }}
-            onToggleTheme={handleToggleTheme}
-            onOpenPalette={() => setPaletteOpen(true)}
-            onOpenTour={() => {
-              if (tourOpen) {
-                stopDemo();
-                setTourOpen(false);
-              } else {
-                setTourStep(0);
-                setTourOpen(true);
-              }
-            }}
-            onReplayIntro={() => setIntroReplayCount((n) => n + 1)}
-            tourOpen={tourOpen}
-          />
-
-          <main
-            className={cn(
-              "mx-auto w-full max-w-[1360px] flex-1 px-4 sm:px-6 pt-6",
-              tourOpen ? "pb-20" : "pb-12"
-            )}
-          >
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={`${deal.deal_id}-${activeTab}`}
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
-                transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+              <p className="text-xs ink-2 leading-relaxed">
+                Could not reach the FastAPI engine ({errorMsg}). Start the API server on port 8000 (or wait 30s if the hosted container is waking), then retry.
+              </p>
+              <button
+                type="button"
+                onClick={() => loadDemoProfile(getInitialPreset(), activeRole)}
+                className="btn-primary inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold"
               >
-                {activeTab === "ingestion" && (
-                  <IngestionTab
-                    deal={deal}
-                    role={activeRole}
-                    uploadFocused={uploadFocused}
-                    egressTriggerCount={egressTriggerCount}
-                    onDealUpdated={handleDealUpdatedFromCustomIngest}
-                  />
-                )}
+                <RefreshCw className="h-3.5 w-3.5 stroke-[1.6]" />
+                Retry connection
+              </button>
+            </div>
+          </div>
+        ) : deal ? (
+          <>
+            <CommandHeader
+              deal={deal}
+              activeProfile={activeProfile}
+              activeRole={activeRole}
+              activeTab={activeTab}
+              theme={theme}
+              loading={loading}
+              sfxOn={sfxOn}
+              demoPlaying={demoPlaying}
+              onSelectProfile={handleSelectProfile}
+              onOpenUpload={handleOpenUpload}
+              onChangeRole={handleChangeRole}
+              onSelectTab={(tab) => {
+                playGlassTap();
+                if (demoPlaying) stopDemo();
+                setActiveTab(tab);
+              }}
+              onToggleTheme={handleToggleTheme}
+              onToggleSfx={handleToggleSfx}
+              onOpenPalette={() => {
+                playGlassTap();
+                setPaletteOpen(true);
+              }}
+              onPlayDemo={handleToggleDemo}
+              onReplayIntro={() => {
+                playGlassTap();
+                setIntroReplayCount((n) => n + 1);
+              }}
+            />
 
-                {activeTab === "facts" && (
-                  <CitedFactsTab
-                    deal={deal}
-                    externalInspectSlotId={inspectSlotId}
-                    onClearExternalInspect={() => setInspectSlotId(null)}
-                  />
-                )}
+            <main className="mx-auto w-full max-w-[1360px] flex-1 bg-transparent px-4 sm:px-6 pt-6 pb-24">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`${deal.deal_id}-${activeTab}`}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                  transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+                >
+                  {activeTab === "ingestion" && (
+                    <IngestionTab
+                      deal={deal}
+                      role={activeRole}
+                      uploadFocused={uploadFocused}
+                      egressTriggerCount={egressTriggerCount}
+                      onDealUpdated={handleDealUpdatedFromCustomIngest}
+                    />
+                  )}
 
-                {activeTab === "analytics" && (
-                  <AnalyticsPolicyTab
-                    deal={deal}
-                    role={activeRole}
-                    theme={theme}
-                    demoBidPreview={demoBidPreview}
-                    onLiveBreachChange={setLivePreviewBreach}
-                    onDealUpdated={setDeal}
-                  />
-                )}
+                  {activeTab === "facts" && (
+                    <CitedFactsTab
+                      deal={deal}
+                      externalInspectSlotId={inspectSlotId}
+                      onClearExternalInspect={() => setInspectSlotId(null)}
+                    />
+                  )}
 
-                {activeTab === "conflicts" && (
-                  <ConflictsOverrideTab
-                    deal={deal}
-                    role={activeRole}
-                    onDealUpdated={setDeal}
-                  />
-                )}
+                  {activeTab === "analytics" && (
+                    <AnalyticsPolicyTab
+                      deal={deal}
+                      role={activeRole}
+                      theme={theme}
+                      demoBidPreview={demoBidPreview}
+                      onLiveBreachChange={setLivePreviewBreach}
+                      onDealUpdated={setDeal}
+                    />
+                  )}
 
-                {activeTab === "deliverables" && (
-                  <DeliverablesAuditTab
-                    deal={deal}
-                    role={activeRole}
-                    onDealUpdated={setDeal}
-                  />
-                )}
-              </motion.div>
-            </AnimatePresence>
-          </main>
+                  {activeTab === "conflicts" && (
+                    <ConflictsOverrideTab
+                      deal={deal}
+                      role={activeRole}
+                      onDealUpdated={setDeal}
+                    />
+                  )}
 
-          <CommandPalette
-            open={paletteOpen}
-            deal={deal}
-            onClose={() => setPaletteOpen(false)}
-            onSelectProfile={handleSelectProfile}
-            onJumpTab={handleJumpTab}
-            onInspectSlot={handleInspectSlot}
-            onRunAction={handlePaletteAction}
-          />
+                  {activeTab === "deliverables" && (
+                    <DeliverablesAuditTab
+                      deal={deal}
+                      role={activeRole}
+                      onDealUpdated={setDeal}
+                    />
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </main>
 
-          <GuidedTourOverlay
-            open={tourOpen}
-            stepIndex={tourStep}
-            demoPlaying={demoPlaying}
-            demoProgress={demoProgress}
-            onToggleDemo={handleToggleDemo}
-            onStepChange={(idx) => {
-              setDemoProgress(0);
-              setTourStep(idx);
-            }}
-            onClose={() => {
-              stopDemo();
-              setTourOpen(false);
-            }}
-            onExecuteCheckpoint={handleExecuteCheckpoint}
-          />
-        </div>
-      ) : null}
+            <CommandPalette
+              open={paletteOpen}
+              deal={deal}
+              onClose={() => setPaletteOpen(false)}
+              onSelectProfile={handleSelectProfile}
+              onJumpTab={handleJumpTab}
+              onInspectSlot={handleInspectSlot}
+              onRunAction={handlePaletteAction}
+            />
+
+            <GuidedTourOverlay
+              open={tourOpen}
+              stepIndex={tourStep}
+              demoPlaying={demoPlaying}
+              demoProgress={demoProgress}
+              onToggleDemo={handleToggleDemo}
+              onStepChange={(idx) => {
+                playGlassTap();
+                setDemoProgress(0);
+                setTourStep(idx);
+              }}
+              onExecuteCheckpoint={handleExecuteCheckpoint}
+            />
+          </>
+        ) : null}
+      </div>
     </div>
   );
 }

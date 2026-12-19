@@ -1,32 +1,26 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  Eye,
   Lock,
   Maximize2,
   Search,
   ShieldAlert,
   ZoomIn,
 } from "lucide-react";
-import { SpotlightSurface } from "@/components/motion/SpotlightSurface";
 import {
   ConfidenceBucketBadge,
   SlotStateBadge,
   TierBadge,
 } from "@/components/common/StatusBadges";
 import { EvidenceCropDrawer } from "@/components/drawers/EvidenceCropDrawer";
+import { SpotlightGlass } from "@/components/motion/SpotlightGlass";
+import { playGlassTap, playScanTick } from "@/components/motion/sound";
 import { cropImageUrl } from "@/lib/api";
 import { cn, toNumber } from "@/lib/utils";
 import { DealState, ExtractedFieldRecord } from "@/types/veridesk";
-
-const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
-const SPRING_CRISP = {
-  type: "spring" as const,
-  stiffness: 320,
-  damping: 32,
-  mass: 0.9,
-};
 
 interface CitedFactsTabProps {
   deal: DealState;
@@ -41,6 +35,16 @@ type FilterKey =
   | "NIL_NA"
   | "T1"
   | "T2_T5";
+
+const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const SPRING_CRISP = {
+  type: "spring" as const,
+  stiffness: 320,
+  damping: 32,
+  mass: 0.9,
+};
+const LOUPE_SIZE = 148;
+const LOUPE_ZOOM = 2.2;
 
 function pickDefaultSlot(
   slots: ExtractedFieldRecord[],
@@ -83,6 +87,17 @@ export function CitedFactsTab({
   });
   const [failedUri, setFailedUri] = useState<string | null>(null);
 
+  // Interactive 148px circular Optical Magnifier Loupe state
+  const [loupeEnabled, setLoupeEnabled] = useState(true);
+  const [loupe, setLoupe] = useState<{
+    active: boolean;
+    x: number;
+    y: number;
+    pctX: number;
+    pctY: number;
+  }>({ active: false, x: 0, y: 0, pctX: 50, pctY: 50 });
+  const cropStageRef = useRef<HTMLDivElement | null>(null);
+
   const slotsList = useMemo(() => Object.values(deal.slots), [deal.slots]);
 
   const activeSlot = useMemo(() => {
@@ -99,6 +114,7 @@ export function CitedFactsTab({
   }, [deal.deal_id, deal.slots, externalInspectSlotId, selectedSlotState, slotsList]);
 
   const handleSelectSlot = (slot: ExtractedFieldRecord) => {
+    playScanTick();
     setSelectedSlotState({ dealId: deal.deal_id, slotId: slot.slot_id });
     if (externalInspectSlotId) onClearExternalInspect?.();
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
@@ -196,22 +212,38 @@ export function CitedFactsTab({
   const zoom =
     activeSlot && zoomState.slotId === activeSlot.slot_id ? zoomState.z : 1;
   const setZoom = (z: 1 | 1.5 | 2) => {
+    playGlassTap();
     if (activeSlot) setZoomState({ slotId: activeSlot.slot_id, z });
   };
   const confPct = activeSlot
     ? Math.round(toNumber(activeSlot.empirical_conf, 0) * 100)
     : 0;
 
+  const canShowLoupe =
+    loupeEnabled &&
+    Boolean(imgSrc) &&
+    !imgError &&
+    activeSlot?.source_tier !== "T4" &&
+    !activeSlot?.role_masked;
+
+  const handleCropMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!canShowLoupe || !cropStageRef.current) return;
+    const rect = cropStageRef.current.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const pctX = Math.max(0, Math.min(100, (x / Math.max(1, rect.width)) * 100));
+    const pctY = Math.max(0, Math.min(100, (y / Math.max(1, rect.height)) * 100));
+    setLoupe({ active: true, x, y, pctX, pctY });
+  };
+
   return (
-    <SpotlightSurface className="border-y desk-border desk-surface rounded-md overflow-hidden">
-      {/* ONE unified split-pane container (zero floating nested boxes) */}
+    <SpotlightGlass className="rounded-2xl overflow-hidden">
       <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-[var(--vd-hairline)]">
         {/* Left 7 Cols: Calibration bar + Search + Hairline Fact Ledger */}
         <div className="lg:col-span-7 flex flex-col min-w-0">
-          {/* Slim inline confidence calibration strip */}
           <div className="px-5 py-4 border-b desk-border space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-medium ink">Empirical confidence</span>
+              <span className="font-semibold ink">Empirical confidence</span>
               <div className="flex items-center gap-4 font-num">
                 <span className="tone-sage">High {cal.by_bucket.HIGH}</span>
                 <span className="tone-ochre">Medium {cal.by_bucket.MEDIUM}</span>
@@ -220,32 +252,31 @@ export function CitedFactsTab({
                 </span>
               </div>
             </div>
-            <div className="h-1 w-full bg-[var(--vd-hairline)] flex overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-white/[0.08] flex overflow-hidden">
               <div
-                className="h-full bg-[var(--vd-sage)]"
+                className="h-full bg-[var(--vd-sage)] transition-[width] duration-300"
                 style={{ width: `${highPct}%` }}
               />
               <div
-                className="h-full bg-[var(--vd-ochre)]"
+                className="h-full bg-[var(--vd-ochre)] transition-[width] duration-300"
                 style={{ width: `${medPct}%` }}
               />
               <div
-                className="h-full bg-[var(--vd-vermilion)]"
+                className="h-full bg-[var(--vd-vermilion)] transition-[width] duration-300"
                 style={{ width: `${lowPct}%` }}
               />
             </div>
           </div>
 
-          {/* Search & filter bar */}
           <div className="px-5 py-3 border-b desk-border space-y-2.5">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 ink-muted stroke-[1.5]" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 ink-muted stroke-[1.6]" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter slots, folio numbers, or source files…"
-                className="w-full rounded-md desk-input pl-8 pr-3 py-1.5 text-xs"
+                className="w-full rounded-lg desk-input pl-9 pr-3 py-2 text-xs"
               />
             </div>
 
@@ -256,11 +287,14 @@ export function CitedFactsTab({
                   <button
                     key={fc.key}
                     type="button"
-                    onClick={() => setActiveFilter(fc.key)}
+                    onClick={() => {
+                      playGlassTap();
+                      setActiveFilter(fc.key);
+                    }}
                     className={cn(
-                      "inline-flex items-center gap-1.5 pb-0.5 transition-colors duration-150",
+                      "inline-flex items-center gap-1.5 pb-1 transition-colors duration-150",
                       active
-                        ? "tone-brass font-medium border-b border-[var(--vd-brass)]"
+                        ? "tone-brass font-semibold border-b-2 border-[var(--vd-brass)]"
                         : "ink-muted hover:ink"
                     )}
                   >
@@ -272,7 +306,6 @@ export function CitedFactsTab({
             </div>
           </div>
 
-          {/* Hairline Ledger Rows */}
           <div className="overflow-y-auto max-h-[640px] divide-y divide-[var(--vd-hairline)]">
             {filteredSlots.map((slot) => {
               const isActive = activeSlot?.slot_id === slot.slot_id;
@@ -296,7 +329,7 @@ export function CitedFactsTab({
                       layoutId="active-fact-rail"
                       transition={SPRING_CRISP}
                       aria-hidden="true"
-                      className="absolute left-0 top-0 bottom-0 w-[2.5px] bg-[var(--vd-brass)]"
+                      className="absolute left-0 top-0 bottom-0 w-[3px] bg-[var(--vd-brass)] shadow-[0_0_12px_rgba(229,169,82,0.85)]"
                     />
                   )}
                   <div className="min-w-0 flex-1 flex items-start gap-2.5">
@@ -360,7 +393,7 @@ export function CitedFactsTab({
           </div>
         </div>
 
-        {/* Right 5 Cols: Always-Open Sticky X-Ray Inspector */}
+        {/* Right 5 Cols: Always-Open Sticky X-Ray Inspector with Optical Loupe */}
         <aside
           data-xray-inspector="true"
           className="hidden lg:block lg:col-span-5"
@@ -370,13 +403,16 @@ export function CitedFactsTab({
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeSlot.slot_id}
-                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.985 }}
+                  initial={
+                    prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.985 }
+                  }
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.99 }}
+                  exit={
+                    prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.99 }
+                  }
                   transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
                   className="space-y-5"
                 >
-                  {/* Header */}
                   <div className="flex items-start justify-between gap-3 border-b desk-border pb-4">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2.5 text-xs">
@@ -386,7 +422,7 @@ export function CitedFactsTab({
                         </span>
                         <SlotStateBadge state={activeSlot.state} />
                       </div>
-                      <h3 className="mt-1.5 text-base font-medium ink leading-snug">
+                      <h3 className="mt-1.5 text-base font-semibold ink leading-snug">
                         {activeSlot.field_name}
                       </h3>
                       <p className="mt-1 text-xs font-mono ink-muted truncate">
@@ -405,18 +441,35 @@ export function CitedFactsTab({
                       onClick={() => setLightboxOpen(true)}
                       title="Expand crop viewer"
                       aria-label="Open fullscreen lightbox"
-                      className="p-1.5 ink-muted hover:ink transition-colors shrink-0"
+                      className="rounded-md p-1.5 ink-muted hover:ink hover:bg-[var(--vd-surface-hover)] transition-colors shrink-0"
                     >
-                      <Maximize2 className="h-4 w-4 stroke-[1.5]" />
+                      <Maximize2 className="h-4 w-4 stroke-[1.6]" />
                     </button>
                   </div>
 
-                  {/* Archival Folio PNG Stage */}
+                  {/* Archival Folio PNG Stage + Laser Scan Beam + Optical Loupe */}
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="ink-2 font-medium">Archival folio crop</span>
-                      <div className="inline-flex items-center gap-1">
-                        <ZoomIn className="h-3.5 w-3.5 ink-muted mr-1 stroke-[1.5]" />
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          data-loupe-toggle="true"
+                          onClick={() => {
+                            playGlassTap();
+                            setLoupeEnabled((v) => !v);
+                          }}
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                            loupeEnabled
+                              ? "border-[var(--vd-brass-border)] bg-[var(--vd-brass-soft)] tone-brass"
+                              : "desk-border ink-muted hover:ink"
+                          )}
+                        >
+                          <Eye className="h-3 w-3 stroke-[1.8]" />
+                          <span>{loupeEnabled ? "Loupe On" : "Loupe Off"}</span>
+                        </button>
+                        <ZoomIn className="h-3.5 w-3.5 ink-muted ml-1 stroke-[1.5]" />
                         {([1, 1.5, 2] as const).map((z) => (
                           <button
                             key={z}
@@ -425,7 +478,7 @@ export function CitedFactsTab({
                             className={cn(
                               "px-2 py-0.5 font-num font-medium rounded-sm transition-colors duration-150",
                               zoom === z
-                                ? "bg-[var(--vd-surface-hover)] tone-brass"
+                                ? "bg-[var(--vd-brass-soft)] tone-brass"
                                 : "ink-muted hover:ink"
                             )}
                           >
@@ -435,29 +488,40 @@ export function CitedFactsTab({
                       </div>
                     </div>
 
-                    <div className="relative overflow-auto max-h-[300px] rounded-md border desk-border bg-[#07080A] p-2.5">
-                      {!prefersReduced && imgSrc && !imgError && activeSlot.source_tier !== "T4" && !activeSlot.role_masked && (
+                    <div
+                      ref={cropStageRef}
+                      data-xray-crop-stage="true"
+                      onMouseMove={handleCropMove}
+                      onMouseLeave={() => setLoupe((prev) => ({ ...prev, active: false }))}
+                      className={cn(
+                        "relative overflow-auto max-h-[320px] rounded-xl border desk-border bg-[#050812] p-2.5",
+                        canShowLoupe && "cursor-crosshair"
+                      )}
+                    >
+                      {/* Luminous gold horizontal laser scan beam on slot switch */}
+                      {!prefersReduced && canShowLoupe && (
                         <motion.div
-                          key={`scan-${activeSlot.slot_id}`}
+                          key={`laser-${activeSlot.slot_id}`}
                           aria-hidden="true"
                           initial={{ top: "0%", opacity: 0.95 }}
                           animate={{ top: "100%", opacity: [0.95, 1, 0] }}
-                          transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
-                          className="pointer-events-none absolute inset-x-0 z-10 h-12 -translate-y-full"
+                          transition={{ duration: 0.65, ease: EASE_OUT_EXPO }}
+                          className="pointer-events-none absolute inset-x-0 z-10 h-14 -translate-y-full"
                         >
                           <div
                             className="h-full w-full"
                             style={{
                               background:
-                                "linear-gradient(to top, rgba(201, 154, 91, 0.28), rgba(201, 154, 91, 0.04) 55%, transparent)",
+                                "linear-gradient(to top, rgba(229, 169, 82, 0.34), rgba(229, 169, 82, 0.04) 60%, transparent)",
                             }}
                           />
-                          <div className="h-[1.5px] w-full bg-[#C99A5B]" />
+                          <div className="h-[2px] w-full bg-[#E5A952] shadow-[0_0_16px_rgba(229,169,82,0.9)]" />
                         </motion.div>
                       )}
+
                       {activeSlot.source_tier === "T4" || activeSlot.role_masked ? (
-                        <div className="py-10 text-center space-y-1.5">
-                          <Lock className="mx-auto h-5 w-5 tone-vermilion stroke-[1.5]" />
+                        <div className="py-12 text-center space-y-1.5">
+                          <Lock className="mx-auto h-5 w-5 tone-vermilion stroke-[1.6]" />
                           <p className="text-xs font-medium tone-vermilion">
                             Internal source locked by EgressGuard
                           </p>
@@ -466,7 +530,7 @@ export function CitedFactsTab({
                           </p>
                         </div>
                       ) : imgSrc && !imgError ? (
-                        <div className="overflow-auto">
+                        <div className="relative overflow-hidden rounded-md">
                           <motion.img
                             data-xray-crop-img="true"
                             src={imgSrc}
@@ -474,19 +538,48 @@ export function CitedFactsTab({
                             onError={() => setFailedUri(imgSrc)}
                             initial={false}
                             animate={{ width: `${zoom * 100}%` }}
-                            transition={prefersReduced ? { duration: 0 } : SPRING_CRISP}
+                            transition={
+                              prefersReduced ? { duration: 0 } : SPRING_CRISP
+                            }
                             style={{ maxWidth: "none" }}
-                            className="block h-auto"
+                            className="block h-auto select-none"
                           />
                         </div>
                       ) : (
-                        <div className="py-10 text-center space-y-1.5">
-                          <ShieldAlert className="mx-auto h-5 w-5 ink-muted stroke-[1.5]" />
+                        <div className="py-12 text-center space-y-1.5">
+                          <ShieldAlert className="mx-auto h-5 w-5 ink-muted stroke-[1.6]" />
                           <p className="text-xs ink-2">
                             {imgError
                               ? "Crop failed to load from backend."
                               : "No raster crop attached to this slot."}
                           </p>
+                        </div>
+                      )}
+
+                      {/* Circular 148px Frosted-Rim Optical Magnifier Loupe (2.2x live zoom) */}
+                      {canShowLoupe && loupe.active && imgSrc && (
+                        <div
+                          data-optical-loupe="true"
+                          aria-hidden="true"
+                          className="pointer-events-none absolute z-20 rounded-full border-2 border-[#E5A952]/80 shadow-[0_0_0_1px_rgba(255,255,255,0.28),0_12px_32px_rgba(0,0,0,0.65)] overflow-hidden"
+                          style={{
+                            width: LOUPE_SIZE,
+                            height: LOUPE_SIZE,
+                            left: loupe.x - LOUPE_SIZE / 2,
+                            top: loupe.y - LOUPE_SIZE / 2,
+                            backgroundImage: `url("${imgSrc}")`,
+                            backgroundRepeat: "no-repeat",
+                            backgroundSize: `${LOUPE_ZOOM * zoom * 100}% auto`,
+                            backgroundPosition: `${loupe.pctX}% ${loupe.pctY}%`,
+                            backgroundColor: "#ffffff",
+                          }}
+                        >
+                          {/* Subtle optical crosshairs */}
+                          <span className="absolute inset-x-0 top-1/2 h-px bg-[#E5A952]/45" />
+                          <span className="absolute inset-y-0 left-1/2 w-px bg-[#E5A952]/45" />
+                          <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-[#030610]/80 px-1.5 py-0.5 font-mono text-[10px] text-[#E5A952]">
+                            {LOUPE_ZOOM}x
+                          </span>
                         </div>
                       )}
                     </div>
@@ -547,7 +640,6 @@ export function CitedFactsTab({
         </aside>
       </div>
 
-      {/* Fullscreen Lightbox / Mobile Slide-Over */}
       <EvidenceCropDrawer
         slot={lightboxOpen ? activeSlot : null}
         onClose={() => {
@@ -555,6 +647,6 @@ export function CitedFactsTab({
           onClearExternalInspect?.();
         }}
       />
-    </SpotlightSurface>
+    </SpotlightGlass>
   );
 }

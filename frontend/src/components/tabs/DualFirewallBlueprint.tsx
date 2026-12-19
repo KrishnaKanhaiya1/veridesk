@@ -1,29 +1,95 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useReducedMotion } from "framer-motion";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
-import { SpotlightSurface } from "@/components/motion/SpotlightSurface";
+import { SpotlightGlass } from "@/components/motion/SpotlightGlass";
+import { playBlockThud } from "@/components/motion/sound";
 
 interface DualFirewallBlueprintProps {
   publicCount: number;
   restrictedCount: number;
   tocOffset: number | null;
   profileLabel: string;
-  /** Increment to trigger egress interception externally (e.g. Director Demo Mode). */
   externalTriggerCount?: number;
 }
 
-const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
-const PUBLIC_PIPELINE_PATH =
-  "M 162 122 L 180 122 L 312 122 L 330 122 L 380 122 L 380 222 L 741 222 L 741 156";
-const LOCAL_VPC_LOOP_PATH =
-  "M 662 122 L 678 122 L 804 122 L 820 122";
+interface TelemetryLog {
+  id: number;
+  line: string;
+  kind: "blocked" | "inbound" | "init";
+}
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  r: number;
+  color: string;
+}
+
+interface Shockwave {
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  alpha: number;
+}
+
+function nowStamp(): string {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const ss = String(d.getSeconds()).padStart(2, "0");
+  const ms = String(Math.floor(d.getMilliseconds() / 10)).padStart(2, "0");
+  return `${hh}:${mm}:${ss}.${ms}`;
+}
+
+function drawHexagon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number
+) {
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 3) * i - Math.PI / 6;
+    const px = cx + radius * Math.cos(angle);
+    const py = cy + radius * Math.sin(angle);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
 
 /**
- * Architectural hairline SVG schematic of VeriDesk's Dual-Firewall boundary.
- * Features continuous SVG <animateMotion> packet physics, rotating Guard reticle,
- * and interactive Vermilion shockwave interception proof.
+ * Live 60fps HTML5 <canvas> Dual-Firewall Packet Simulation & Hex Telemetry Console.
+ * Renders glowing comet-trail packets, shimmering hexagonal EgressGuard barrier,
+ * real radial particle bursts on interception, and live ECU-style hex logs.
  */
 export function DualFirewallBlueprint({
   publicCount,
@@ -33,33 +99,78 @@ export function DualFirewallBlueprint({
   externalTriggerCount = 0,
 }: DualFirewallBlueprintProps) {
   const prefersReduced = useReducedMotion();
-  const [simState, setSimState] = useState<"idle" | "firing" | "blocked">("idle");
-  const [runId, setRunId] = useState(0);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [blockedProbes, setBlockedProbes] = useState(0);
-  const impactTimerRef = useRef<number>(0);
+  const [lastBlocked, setLastBlocked] = useState(false);
+  const [logs, setLogs] = useState<TelemetryLog[]>(() => [
+    {
+      id: 1,
+      line: `[00:00:00.00] 0xA04F · GUARD:ACTIVE · POLICY:ZERO_RESTRICTED_EGRESS · STATUS:ARMED`,
+      kind: "init",
+    },
+    {
+      id: 2,
+      line: `[00:00:00.12] 0xB18C · INBOUND:PUBLIC_RHP_JSON · LINTER:PASS · EGRESS:0B`,
+      kind: "inbound",
+    },
+  ]);
 
-  const triggerEgressSimulation = useCallback(() => {
-    if (impactTimerRef.current) {
-      window.clearTimeout(impactTimerRef.current);
-    }
-    setRunId((n) => n + 1);
-    setSimState("firing");
-    impactTimerRef.current = window.setTimeout(
-      () => {
-        setSimState("blocked");
-        setBlockedProbes((c) => c + 1);
-      },
-      prefersReduced ? 40 : 620
-    );
-  }, [prefersReduced]);
+  const simRef = useRef<{
+    probe: null | {
+      phase: "firing" | "bouncing";
+      t: number;
+      startX: number;
+      x: number;
+      y: number;
+      trail: Array<{ x: number; y: number }>;
+    };
+    particles: Particle[];
+    shockwaves: Shockwave[];
+    flash: number;
+    publicCount: number;
+    restrictedCount: number;
+  }>({
+    probe: null,
+    particles: [],
+    shockwaves: [],
+    flash: 0,
+    publicCount,
+    restrictedCount,
+  });
 
   useEffect(() => {
-    return () => {
-      if (impactTimerRef.current) {
-        window.clearTimeout(impactTimerRef.current);
-      }
+    simRef.current.publicCount = publicCount;
+    simRef.current.restrictedCount = restrictedCount;
+  }, [publicCount, restrictedCount]);
+
+  const triggerEgressSimulation = useCallback(() => {
+    const sim = simRef.current;
+    sim.probe = {
+      phase: "firing",
+      t: 0,
+      startX: 600,
+      x: 600,
+      y: 146,
+      trail: [],
     };
-  }, []);
+    if (prefersReduced) {
+      sim.flash = 1;
+      setBlockedProbes((n) => n + 1);
+      setLastBlocked(true);
+      const hexId = Math.floor(0xe000 + Math.random() * 0x1fff)
+        .toString(16)
+        .toUpperCase();
+      setLogs((prev) => [
+        {
+          id: Date.now() + Math.random(),
+          line: `[${nowStamp()}] 0x${hexId} · DEST:EXTERNAL_LLM · CLASS:LOCAL_RESTRICTED · ACTION:DEFLECTED · EGRESS:0B`,
+          kind: "blocked" as const,
+        },
+        ...prev.slice(0, 4),
+      ]);
+      playBlockThud();
+    }
+  }, [prefersReduced]);
 
   const lastExternalRef = useRef(externalTriggerCount);
   useEffect(() => {
@@ -70,542 +181,488 @@ export function DualFirewallBlueprint({
     }
   }, [externalTriggerCount, triggerEgressSimulation]);
 
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const LOGICAL_W = 960;
+    const LOGICAL_H = 290;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = LOGICAL_W * dpr;
+    canvas.height = LOGICAL_H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const PUBLIC_PTS = [
+      { x: 162, y: 146 },
+      { x: 184, y: 146 },
+      { x: 316, y: 146 },
+      { x: 338, y: 146 },
+      { x: 386, y: 146 },
+      { x: 386, y: 244 },
+      { x: 742, y: 244 },
+      { x: 742, y: 182 },
+    ];
+    const VPC_PTS = [
+      { x: 658, y: 146 },
+      { x: 680, y: 146 },
+      { x: 804, y: 146 },
+      { x: 824, y: 146 },
+    ];
+
+    function samplePoly(pts: Array<{ x: number; y: number }>, u: number) {
+      let total = 0;
+      const segs: number[] = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+        segs.push(len);
+        total += len;
+      }
+      let target = Math.max(0, Math.min(1, u)) * total;
+      for (let i = 0; i < segs.length; i++) {
+        if (target <= segs[i] || i === segs.length - 1) {
+          const r = segs[i] > 0 ? target / segs[i] : 0;
+          return {
+            x: pts[i].x + (pts[i + 1].x - pts[i].x) * r,
+            y: pts[i].y + (pts[i + 1].y - pts[i].y) * r,
+          };
+        }
+        target -= segs[i];
+      }
+      return pts[pts.length - 1];
+    }
+
+    function drawComet(
+      pts: Array<{ x: number; y: number }>,
+      u: number,
+      headColor: string,
+      glowColor: string,
+      tailLen: number
+    ) {
+      if (!ctx) return;
+      for (let i = 8; i >= 0; i--) {
+        const su = u - (i / 8) * tailLen;
+        if (su < 0 || su > 1) continue;
+        const p = samplePoly(pts, su);
+        const alpha = (1 - i / 8) * 0.9;
+        const rad = i === 0 ? 4.2 : Math.max(1.2, 3.6 - i * 0.32);
+        ctx.fillStyle = i === 0 ? headColor : glowColor;
+        ctx.globalAlpha = i === 0 ? 1 : alpha * 0.65;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    let rafId = 0;
+    let running = true;
+    let prevTime = performance.now();
+    const startTime = prevTime;
+
+    const frame = (now: number) => {
+      if (!running) return;
+      const dt = Math.min(0.05, (now - prevTime) * 0.001);
+      prevTime = now;
+      const t = prefersReduced ? 1.2 : (now - startTime) * 0.001;
+      const isLight = document.documentElement.classList.contains("theme-light");
+      const sim = simRef.current;
+
+      ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+      // Subtle architectural blueprint dot-grid
+      ctx.fillStyle = isLight ? "rgba(15,23,42,0.06)" : "rgba(255,255,255,0.045)";
+      for (let gx = 20; gx < LOGICAL_W; gx += 28) {
+        for (let gy = 20; gy < LOGICAL_H; gy += 28) {
+          ctx.fillRect(gx, gy, 1.2, 1.2);
+        }
+      }
+
+      // Zone Plates (Translucent glass frames)
+      const zoneBg = isLight ? "rgba(255,255,255,0.62)" : "rgba(7,12,24,0.62)";
+      const zoneStroke = isLight ? "rgba(15,23,42,0.12)" : "rgba(255,255,255,0.11)";
+
+      roundRect(ctx, 18, 46, 422, 174, 12);
+      ctx.fillStyle = zoneBg;
+      ctx.fill();
+      ctx.strokeStyle = zoneStroke;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      roundRect(ctx, 520, 46, 422, 174, 12);
+      ctx.fillStyle = zoneBg;
+      ctx.fill();
+      ctx.strokeStyle = sim.flash > 0.05
+        ? `rgba(244,63,94,${(0.35 + sim.flash * 0.55).toFixed(3)})`
+        : zoneStroke;
+      ctx.stroke();
+
+      // Zone Labels
+      ctx.font = '600 12px "IBM Plex Sans", sans-serif';
+      ctx.fillStyle = isLight ? "#047857" : "#34D399";
+      ctx.beginPath();
+      ctx.arc(36, 68, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = isLight ? "#0F172A" : "#F8FAFC";
+      ctx.fillText(`Public Zone (${sim.publicCount} filings)`, 48, 72);
+
+      ctx.fillStyle = isLight ? "#BE123C" : "#F43F5E";
+      ctx.beginPath();
+      ctx.arc(538, 68, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = isLight ? "#0F172A" : "#F8FAFC";
+      ctx.fillText(`Local Bank VPC (${sim.restrictedCount} restricted)`, 550, 72);
+
+      // Connecting Guide Paths (strictly below node cards)
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = isLight ? "rgba(180,83,9,0.4)" : "rgba(229,169,82,0.34)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      PUBLIC_PTS.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.strokeStyle = isLight ? "rgba(4,120,87,0.38)" : "rgba(52,211,153,0.35)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      VPC_PTS.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+
+      // Continuous comet packets along safe pipelines
+      const pubU = (t * 0.22) % 1;
+      const pubU2 = (pubU + 0.5) % 1;
+      const vpcU = (t * 0.36) % 1;
+      drawComet(PUBLIC_PTS, pubU, "#FFFFFF", "#E5A952", 0.085);
+      drawComet(PUBLIC_PTS, pubU2, "#FDE68A", "#60A5FA", 0.065);
+      drawComet(VPC_PTS, vpcU, "#FFFFFF", "#34D399", 0.14);
+
+      // Draw Node Cards
+      const drawNode = (
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        title: string,
+        sub: string,
+        accent: string
+      ) => {
+        roundRect(ctx, x, y, w, h, 8);
+        ctx.fillStyle = isLight ? "#FFFFFF" : "rgba(9,15,30,0.92)";
+        ctx.fill();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        ctx.font = '600 12.5px "IBM Plex Sans", sans-serif';
+        ctx.fillStyle = isLight ? "#0F172A" : "#F8FAFC";
+        ctx.fillText(title, x + 13, y + 28);
+
+        ctx.font = '400 10.5px "IBM Plex Sans", sans-serif';
+        ctx.fillStyle = isLight ? "#475569" : "#94A3B8";
+        ctx.fillText(sub, x + 12, y + 48);
+      };
+
+      const neutralBorder = isLight ? "rgba(15,23,42,0.16)" : "rgba(255,255,255,0.16)";
+      drawNode(32, 110, 130, 72, "Public Filings", "RHP · Anchor · Rating", neutralBorder);
+      drawNode(184, 110, 132, 72, "AI Extraction", "Swappable adapter", neutralBorder);
+      drawNode(338, 110, 90, 72, "Linter", "Token gate", isLight ? "#B45309" : "#E5A952");
+
+      drawNode(532, 110, 126, 72, "T4 Sources", "Policy & CME deck", neutralBorder);
+      drawNode(680, 110, 124, 72, "Decimal(28)", "DAG & policy rules", neutralBorder);
+      drawNode(824, 110, 106, 72, "SQLite WAL", "SHA-256 chain", isLight ? "#047857" : "#34D399");
+
+      // Verified JSON inbound pill
+      roundRect(ctx, 444, 232, 238, 24, 12);
+      ctx.fillStyle = isLight ? "rgba(236,253,245,0.95)" : "rgba(4,24,20,0.92)";
+      ctx.fill();
+      ctx.strokeStyle = isLight ? "rgba(4,120,87,0.45)" : "rgba(52,211,153,0.45)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = '500 11px "IBM Plex Mono", monospace';
+      ctx.fillStyle = isLight ? "#047857" : "#34D399";
+      ctx.textAlign = "center";
+      ctx.fillText("VERIFIED JSON TOKENS · INBOUND", 563, 248);
+      ctx.textAlign = "left";
+
+      // Center Vertical Laser Fence
+      const barrierGrad = ctx.createLinearGradient(480, 18, 480, 224);
+      barrierGrad.addColorStop(0, "rgba(244,63,94,0.05)");
+      barrierGrad.addColorStop(0.5, `rgba(244,63,94,${(0.75 + sim.flash * 0.25).toFixed(2)})`);
+      barrierGrad.addColorStop(1, "rgba(244,63,94,0.05)");
+      ctx.strokeStyle = barrierGrad;
+      ctx.lineWidth = 2 + sim.flash * 3;
+      ctx.beginPath();
+      ctx.moveTo(480, 16);
+      ctx.lineTo(480, 226);
+      ctx.stroke();
+
+      // Rotating dashed orbital arcs around hexagonal EgressGuard
+      ctx.save();
+      ctx.translate(480, 146);
+      ctx.rotate(t * 0.35);
+      ctx.setLineDash([7, 7]);
+      ctx.strokeStyle = sim.flash > 0.05 ? "rgba(244,63,94,0.85)" : "rgba(229,169,82,0.42)";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(0, 0, 56, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(-t * 0.65);
+      ctx.setLineDash([3, 6]);
+      ctx.strokeStyle = "rgba(244,63,94,0.48)";
+      ctx.beginPath();
+      ctx.arc(0, 0, 47, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Ambient plasma glow behind hexagon
+      const plasmaR = 46 + sim.flash * 26;
+      const pGrad = ctx.createRadialGradient(480, 146, 6, 480, 146, plasmaR);
+      pGrad.addColorStop(0, `rgba(244,63,94,${(0.28 + sim.flash * 0.45).toFixed(3)})`);
+      pGrad.addColorStop(1, "rgba(244,63,94,0)");
+      ctx.fillStyle = pGrad;
+      ctx.beginPath();
+      ctx.arc(480, 146, plasmaR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Shimmering Hexagonal Energy Barrier Core
+      drawHexagon(ctx, 480, 146, 38 + sim.flash * 4);
+      ctx.fillStyle = isLight ? "rgba(255,255,255,0.92)" : "rgba(12,6,14,0.95)";
+      ctx.fill();
+      ctx.strokeStyle = sim.flash > 0.1 ? "#FDA4AF" : "#F43F5E";
+      ctx.lineWidth = 1.8 + sim.flash * 1.4;
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.font = '600 10.5px "IBM Plex Sans", sans-serif';
+      ctx.fillStyle = isLight ? "#BE123C" : "#FB7185";
+      ctx.fillText("EgressGuard", 480, 143);
+      ctx.font = '500 10px "IBM Plex Mono", monospace';
+      ctx.fillStyle = isLight ? "#334155" : "#E2E8F0";
+      ctx.fillText("0B OUT", 480, 158);
+      ctx.textAlign = "left";
+
+      // Update & draw Shockwaves
+      for (let i = sim.shockwaves.length - 1; i >= 0; i--) {
+        const sw = sim.shockwaves[i];
+        sw.r += dt * 155;
+        sw.alpha = Math.max(0, 1 - sw.r / sw.maxR);
+        ctx.strokeStyle = `rgba(244,63,94,${sw.alpha.toFixed(3)})`;
+        ctx.lineWidth = 2.4 * sw.alpha;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        ctx.stroke();
+        if (sw.r >= sw.maxR) sim.shockwaves.splice(i, 1);
+      }
+
+      // Update & draw Particle Burst
+      for (let i = sim.particles.length - 1; i >= 0; i--) {
+        const pt = sim.particles[i];
+        pt.life += dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.96;
+        pt.vy *= 0.96;
+        const a = Math.max(0, 1 - pt.life / pt.maxLife);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (pt.life >= pt.maxLife) sim.particles.splice(i, 1);
+      }
+      ctx.globalAlpha = 1;
+
+      // Update & draw Restricted Egress Probe
+      if (sim.probe) {
+        const pr = sim.probe;
+        pr.t += dt;
+        if (pr.phase === "firing") {
+          const progress = Math.min(1, pr.t / 0.42);
+          const ease = 1 - Math.pow(1 - progress, 2);
+          pr.x = pr.startX + (518 - pr.startX) * ease;
+          pr.y = 146;
+          pr.trail.push({ x: pr.x, y: pr.y });
+          if (pr.trail.length > 14) pr.trail.shift();
+
+          if (progress >= 1) {
+            pr.phase = "bouncing";
+            pr.t = 0;
+            sim.flash = 1.0;
+            sim.shockwaves.push({ x: 500, y: 146, r: 14, maxR: 92, alpha: 1 });
+            for (let k = 0; k < 28; k++) {
+              const ang = (Math.PI * 2 * k) / 28 + (Math.random() - 0.5) * 0.25;
+              const spd = 70 + Math.random() * 145;
+              sim.particles.push({
+                x: 502,
+                y: 146,
+                vx: Math.abs(Math.cos(ang)) * spd * (Math.random() > 0.22 ? 1 : -0.35),
+                vy: Math.sin(ang) * spd,
+                life: 0,
+                maxLife: 0.45 + Math.random() * 0.35,
+                r: 1.8 + Math.random() * 2.2,
+                color: k % 3 === 0 ? "#FDE68A" : k % 2 === 0 ? "#F43F5E" : "#FFFFFF",
+              });
+            }
+            playBlockThud();
+            setBlockedProbes((n) => n + 1);
+            setLastBlocked(true);
+            const hexId = Math.floor(0xe000 + Math.random() * 0x1fff)
+              .toString(16)
+              .toUpperCase();
+            setLogs((prev) => [
+              {
+                id: Date.now() + Math.random(),
+                line: `[${nowStamp()}] 0x${hexId} · DEST:EXTERNAL_LLM · CLASS:LOCAL_RESTRICTED · ACTION:DEFLECTED · EGRESS:0B`,
+                kind: "blocked" as const,
+              },
+              ...prev.slice(0, 4),
+            ]);
+          }
+        } else {
+          const progress = Math.min(1, pr.t / 0.55);
+          pr.x = 518 + progress * 90;
+          pr.y = 146 - Math.sin(progress * Math.PI) * 34;
+          pr.trail.push({ x: pr.x, y: pr.y });
+          if (pr.trail.length > 12) pr.trail.shift();
+          if (progress >= 1) {
+            sim.probe = null;
+          }
+        }
+
+        // Draw probe trail & glowing crimson head
+        if (sim.probe) {
+          for (let i = 0; i < sim.probe.trail.length; i++) {
+            const pt = sim.probe.trail[i];
+            const ratio = (i + 1) / sim.probe.trail.length;
+            ctx.globalAlpha = ratio * 0.65;
+            ctx.fillStyle = "#F43F5E";
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 2 + ratio * 3.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.arc(sim.probe.x, sim.probe.y, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#F43F5E";
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+        }
+      }
+
+      // Top intercepted banner when flash or blocked
+      if (sim.flash > 0.08) {
+        roundRect(ctx, 336, 12, 288, 24, 12);
+        ctx.fillStyle = "rgba(35,8,16,0.92)";
+        ctx.fill();
+        ctx.strokeStyle = `rgba(244,63,94,${Math.min(1, sim.flash + 0.35).toFixed(2)})`;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.font = '600 11px "IBM Plex Mono", monospace';
+        ctx.fillStyle = "#FDA4AF";
+        ctx.fillText("DEFLECTED · 0 BYTES EXITED VPC", 480, 28);
+        ctx.textAlign = "left";
+      }
+
+      sim.flash = Math.max(0, sim.flash - dt * 1.15);
+
+      if (!prefersReduced) {
+        rafId = window.requestAnimationFrame(frame);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+    return () => {
+      running = false;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [prefersReduced]);
+
   return (
-    <div className="border-b desk-border pb-8 space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <SpotlightGlass className="rounded-2xl p-5 sm:p-6">
+        <div className="space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-base font-medium ink">
-            Dual-firewall privacy blueprint
+          <h2 className="text-base font-semibold ink">
+            Live Dual-Firewall Packet Engine
           </h2>
-          <p className="mt-1 text-xs ink-2 max-w-[62ch]">
-            Public filings route through the extraction adapter and citation linter. Internal bank decks, 28-digit math, and the SQLite audit chain remain strictly local.
+          <p className="mt-1 text-xs ink-2 max-w-[64ch]">
+            Continuous public extraction pipeline isolated from Local Bank VPC by the shimmering hexagonal EgressGuard barrier. Zero restricted bytes ever leave the box.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {blockedProbes > 0 && (
-            <span
-              data-blocked-probes={blockedProbes}
-              className="font-mono text-xs tone-vermilion whitespace-nowrap"
-            >
-              Blocked probes: {blockedProbes}
-            </span>
-          )}
+          <span
+            data-blocked-probes={blockedProbes}
+            className="rounded-full border border-[var(--vd-vermilion-border)] bg-[var(--vd-vermilion-soft)] px-3 py-1 font-mono text-xs tone-vermilion whitespace-nowrap"
+          >
+            Blocked Probes: {blockedProbes}
+          </span>
           <button
             type="button"
             data-simulate-egress-btn="true"
             onClick={triggerEgressSimulation}
-            className="btn-ghost rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap"
+            className="btn-primary rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5"
           >
-            Simulate restricted egress
+            <ShieldAlert className="h-3.5 w-3.5 stroke-[2]" />
+            <span>Simulate Restricted Egress</span>
           </button>
         </div>
       </div>
 
-      {/* Architectural Vector Schematic */}
-      <SpotlightSurface className="desk-sunk rounded-md border desk-border overflow-hidden">
-        <div className="p-4 sm:p-6 overflow-x-auto">
-          <svg
-            viewBox="0 0 960 264"
-            className="w-full min-w-[680px] h-auto block"
-            role="img"
-            aria-label="Dual-firewall architecture showing public AI extraction separated from local VPC DecimalDAG and SQLite WAL by EgressGuard"
-          >
-            <defs>
-              <linearGradient id="vdPublicTrail" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="var(--vd-brass)" stopOpacity="0" />
-                <stop offset="100%" stopColor="var(--vd-brass)" stopOpacity="0.95" />
-              </linearGradient>
-              <linearGradient id="vdLocalTrail" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="var(--vd-sage)" stopOpacity="0" />
-                <stop offset="100%" stopColor="var(--vd-sage)" stopOpacity="0.95" />
-              </linearGradient>
-              <radialGradient id="vdShockGrad">
-                <stop offset="0%" stopColor="#D94B57" stopOpacity="0.28" />
-                <stop offset="70%" stopColor="#D94B57" stopOpacity="0.1" />
-                <stop offset="100%" stopColor="#D94B57" stopOpacity="0" />
-              </radialGradient>
-            </defs>
-
-            {/* Zone backgrounds */}
-            <rect
-              x="16"
-              y="36"
-              width="422"
-              height="164"
-              rx="6"
-              fill="var(--vd-surface)"
-              stroke="var(--vd-hairline)"
-              strokeWidth="1"
-            />
-            <rect
-              x="522"
-              y="36"
-              width="422"
-              height="164"
-              rx="6"
-              fill="var(--vd-surface)"
-              stroke="var(--vd-hairline)"
-              strokeWidth="1"
-            />
-
-            {/* Zone Labels */}
-            <circle cx="34" cy="58" r="3.5" fill="var(--vd-sage)" />
-            <text
-              x="46"
-              y="62"
-              fill="var(--vd-ink)"
-              fontSize="12"
-              fontWeight="600"
-              fontFamily="var(--font-sans-plex), sans-serif"
-            >
-              Public zone ({publicCount} filings)
-            </text>
-
-            <circle cx="540" cy="58" r="3.5" fill="var(--vd-vermilion)" />
-            <text
-              x="552"
-              y="62"
-              fill="var(--vd-ink)"
-              fontSize="12"
-              fontWeight="600"
-              fontFamily="var(--font-sans-plex), sans-serif"
-            >
-              Local bank VPC ({restrictedCount} restricted)
-            </text>
-
-            {/* Motion Guide Paths & Connecting Bridges (strictly beneath node cards) */}
-            <path
-              id="vdPublicPipelinePath"
-              d={PUBLIC_PIPELINE_PATH}
-              fill="none"
-              stroke="var(--vd-brass)"
-              strokeOpacity="0.24"
-              strokeWidth="1.2"
-              strokeDasharray="4 4"
-            />
-            <path
-              id="vdLocalVpcPath"
-              d={LOCAL_VPC_LOOP_PATH}
-              fill="none"
-              stroke="var(--vd-sage)"
-              strokeOpacity="0.26"
-              strokeWidth="1.2"
-            />
-            <line x1="162" y1="122" x2="180" y2="122" stroke="var(--vd-ink-muted)" strokeWidth="1.2" />
-            <line x1="312" y1="122" x2="330" y2="122" stroke="var(--vd-ink-muted)" strokeWidth="1.2" />
-            <line x1="662" y1="122" x2="678" y2="122" stroke="var(--vd-ink-muted)" strokeWidth="1.2" />
-            <line x1="804" y1="122" x2="820" y2="122" stroke="var(--vd-ink-muted)" strokeWidth="1.2" />
-
-            {/* Continuous Real-Time SVG <animateMotion> Comet Streams (glide cleanly under cards & across bridges) */}
-            {!prefersReduced && (
-              <g pointerEvents="none">
-                {[
-                  { r: 4, opacity: 0.95, begin: "0s", fill: "#C99A5B" },
-                  { r: 3, opacity: 0.55, begin: "-0.14s", fill: "#C99A5B" },
-                  { r: 2, opacity: 0.25, begin: "-0.28s", fill: "#F2F0EA" },
-                ].map((dot, idx) => (
-                  <circle key={`pub-comet-${idx}`} r={dot.r} fill={dot.fill} opacity={dot.opacity}>
-                    <animateMotion
-                      dur="4.8s"
-                      repeatCount="indefinite"
-                      begin={dot.begin}
-                      keyPoints="0;1"
-                      keyTimes="0;1"
-                    >
-                      <mpath href="#vdPublicPipelinePath" />
-                    </animateMotion>
-                  </circle>
-                ))}
-
-                {[
-                  { r: 3.4, opacity: 0.85, begin: "-2.4s", fill: "#F2F0EA" },
-                  { r: 2.3, opacity: 0.42, begin: "-2.52s", fill: "#C99A5B" },
-                ].map((dot, idx) => (
-                  <circle key={`pub-comet-b-${idx}`} r={dot.r} fill={dot.fill} opacity={dot.opacity}>
-                    <animateMotion dur="4.8s" repeatCount="indefinite" begin={dot.begin}>
-                      <mpath href="#vdPublicPipelinePath" />
-                    </animateMotion>
-                  </circle>
-                ))}
-
-                {[
-                  { r: 3.8, opacity: 0.95, begin: "0s", fill: "#3F9E72" },
-                  { r: 2.6, opacity: 0.5, begin: "-0.12s", fill: "#3F9E72" },
-                  { r: 1.8, opacity: 0.25, begin: "-0.24s", fill: "#F2F0EA" },
-                ].map((dot, idx) => (
-                  <circle key={`vpc-comet-${idx}`} r={dot.r} fill={dot.fill} opacity={dot.opacity}>
-                    <animateMotion dur="2.9s" repeatCount="indefinite" begin={dot.begin}>
-                      <mpath href="#vdLocalVpcPath" />
-                    </animateMotion>
-                  </circle>
-                ))}
-              </g>
-            )}
-
-            {/* Public Zone Nodes */}
-            <g>
-              <rect
-                x="30"
-                y="88"
-                width="132"
-                height="68"
-                rx="4"
-                fill="var(--vd-canvas)"
-                stroke="var(--vd-hairline-strong)"
-                strokeWidth="1"
-              />
-              <text x="42" y="114" fill="var(--vd-ink)" fontSize="12" fontWeight="500">
-                Public filings
-              </text>
-              <text x="42" y="134" fill="var(--vd-ink-muted)" fontSize="12">
-                RHP, anchor, rating
-              </text>
-            </g>
-
-            <g>
-              <rect
-                x="180"
-                y="88"
-                width="132"
-                height="68"
-                rx="4"
-                fill="var(--vd-canvas)"
-                stroke="var(--vd-hairline-strong)"
-                strokeWidth="1"
-              />
-              <text x="192" y="114" fill="var(--vd-ink)" fontSize="12" fontWeight="500">
-                AI extraction
-              </text>
-              <text x="192" y="134" fill="var(--vd-ink-muted)" fontSize="12">
-                Swappable adapter
-              </text>
-            </g>
-
-            <g>
-              <rect
-                x="330"
-                y="88"
-                width="96"
-                height="68"
-                rx="4"
-                fill="var(--vd-canvas)"
-                stroke="var(--vd-brass)"
-                strokeWidth="1"
-              />
-              <text x="342" y="114" fill="var(--vd-brass)" fontSize="12" fontWeight="500">
-                Linter
-              </text>
-              <text x="342" y="134" fill="var(--vd-ink-muted)" fontSize="12">
-                Token gate
-              </text>
-            </g>
-
-            {/* Local VPC Nodes */}
-            <g>
-              <rect
-                x="534"
-                y="88"
-                width="128"
-                height="68"
-                rx="4"
-                fill="var(--vd-canvas)"
-                stroke="var(--vd-hairline-strong)"
-                strokeWidth="1"
-              />
-              <text x="546" y="114" fill="var(--vd-ink)" fontSize="12" fontWeight="500">
-                T4 sources
-              </text>
-              <text x="546" y="134" fill="var(--vd-ink-muted)" fontSize="12">
-                Policy &amp; CME deck
-              </text>
-            </g>
-
-            <g>
-              <rect
-                x="678"
-                y="88"
-                width="126"
-                height="68"
-                rx="4"
-                fill="var(--vd-canvas)"
-                stroke="var(--vd-hairline-strong)"
-                strokeWidth="1"
-              />
-              <text x="690" y="114" fill="var(--vd-ink)" fontSize="12" fontWeight="500">
-                Decimal(28)
-              </text>
-              <text x="690" y="134" fill="var(--vd-ink-muted)" fontSize="12">
-                DAG &amp; policy rules
-              </text>
-            </g>
-
-            <g>
-              <rect
-                x="820"
-                y="88"
-                width="110"
-                height="68"
-                rx="4"
-                fill="var(--vd-canvas)"
-                stroke="var(--vd-sage)"
-                strokeWidth="1"
-              />
-              <text x="832" y="114" fill="var(--vd-sage)" fontSize="12" fontWeight="500">
-                SQLite WAL
-              </text>
-              <text x="832" y="134" fill="var(--vd-ink-muted)" fontSize="12">
-                SHA-256 log
-              </text>
-            </g>
-
-            {/* Center EgressGuard Barrier */}
-            <motion.line
-              x1="480"
-              y1="14"
-              x2="480"
-              y2="206"
-              stroke="var(--vd-vermilion)"
-              strokeDasharray={simState === "blocked" ? "none" : "6 4"}
-              initial={false}
-              animate={{
-                strokeWidth: simState === "blocked" ? [3.5, 2.1] : 1.75,
-                strokeOpacity: simState === "blocked" ? [1, 0.9] : 0.72,
-              }}
-              transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-            />
-
-            {/* Verified JSON inbound pill */}
-            <rect
-              x="442"
-              y="210"
-              width="238"
-              height="24"
-              rx="12"
-              fill="var(--vd-surface-sunk)"
-              stroke="var(--vd-sage)"
-              strokeOpacity="0.45"
-              strokeWidth="1"
-            />
-            <text x="561" y="226" textAnchor="middle" fill="var(--vd-sage)" fontSize="12">
-              Verified JSON tokens only (inbound)
-            </text>
-
-            {/* Slow Rotating / Breathing Architectural Reticle around Guard */}
-            <g transform="translate(480, 122)">
-              {!prefersReduced && (
-                <>
-                  <motion.circle
-                    r="44"
-                    fill="none"
-                    stroke={simState === "blocked" ? "var(--vd-vermilion)" : "var(--vd-brass)"}
-                    strokeOpacity="0.28"
-                    strokeWidth="0.9"
-                    strokeDasharray="4 6"
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 24, repeat: Infinity, ease: "linear" }}
-                  />
-                  <motion.circle
-                    r="36"
-                    fill="none"
-                    stroke="var(--vd-vermilion)"
-                    strokeWidth="0.9"
-                    animate={{ scale: [1, 1.14, 1], opacity: [0.38, 0.14, 0.38] }}
-                    transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
-                  />
-                </>
-              )}
-
-              {/* Shockwave ring fired on exact interception impact */}
-              <AnimatePresence>
-                {simState === "blocked" && (
-                  <motion.g key={`shock-${runId}`}>
-                    <motion.circle
-                      r="18"
-                      fill="url(#vdShockGrad)"
-                      stroke="#D94B57"
-                      strokeWidth="2"
-                      initial={{ r: 18, opacity: 0.9 }}
-                      animate={{ r: 60, opacity: 0 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.85, ease: EASE_OUT_EXPO }}
-                    />
-                    <motion.circle
-                      r="18"
-                      fill="none"
-                      stroke="#D94B57"
-                      strokeWidth="1"
-                      initial={{ r: 18, opacity: 0.7 }}
-                      animate={{ r: 44, opacity: 0 }}
-                      transition={{ duration: 0.65, ease: EASE_OUT_EXPO, delay: 0.08 }}
-                    />
-                  </motion.g>
-                )}
-              </AnimatePresence>
-            </g>
-
-            {/* Center Guard Shield Box */}
-            <motion.rect
-              x="442"
-              y="100"
-              width="76"
-              height="44"
-              rx="4"
-              fill="var(--vd-canvas)"
-              stroke="var(--vd-vermilion)"
-              initial={false}
-              animate={{
-                strokeWidth: simState === "blocked" ? [2.8, 1.5] : 1.25,
-                scale: simState === "blocked" ? [1.06, 1] : 1,
-              }}
-              style={{ transformOrigin: "480px 122px" }}
-              transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
-            />
-            <text
-              x="480"
-              y="120"
-              textAnchor="middle"
-              fill="var(--vd-vermilion)"
-              fontSize="12"
-              fontWeight="600"
-            >
-              Guard
-            </text>
-            <text
-              x="480"
-              y="136"
-              textAnchor="middle"
-              fill="var(--vd-ink-muted)"
-              fontSize="11"
-              fontFamily="var(--font-mono-plex), monospace"
-            >
-              0B out
-            </text>
-
-            {/* Simulated Restricted Egress Packet + Deflection Bounce */}
-            <AnimatePresence>
-              {simState !== "idle" && (
-                <motion.g
-                  key={`probe-${runId}`}
-                  initial={{ opacity: 1 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                >
-                  {/* Deflection arc trace */}
-                  {simState === "blocked" && (
-                    <motion.path
-                      d="M 488 122 Q 512 92 534 116"
-                      fill="none"
-                      stroke="#D94B57"
-                      strokeWidth="1.25"
-                      strokeDasharray="3 3"
-                      initial={{ pathLength: 0, opacity: 0.9 }}
-                      animate={{ pathLength: 1, opacity: 0.55 }}
-                      transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-                    />
-                  )}
-
-                  {/* Racing / rebounding packet */}
-                  <motion.circle
-                    r={simState === "firing" ? 6.5 : 5}
-                    fill="#D94B57"
-                    stroke="#F2F0EA"
-                    strokeWidth="1"
-                    initial={{ cx: 540, cy: 122 }}
-                    animate={
-                      simState === "firing"
-                        ? { cx: [540, 488], cy: 122 }
-                        : { cx: [488, 512, 534], cy: [122, 98, 116] }
-                    }
-                    transition={{
-                      duration: simState === "firing" ? 0.6 : 0.48,
-                      ease: EASE_OUT_EXPO,
-                    }}
-                  />
-
-                  {/* Top barrier banner */}
-                  {simState === "blocked" && (
-                    <motion.g
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
-                    >
-                      <rect
-                        x="348"
-                        y="4"
-                        width="264"
-                        height="24"
-                        rx="12"
-                        fill="var(--vd-canvas)"
-                        stroke="var(--vd-vermilion)"
-                        strokeWidth="1"
-                      />
-                      <text
-                        x="480"
-                        y="20"
-                        textAnchor="middle"
-                        fill="var(--vd-vermilion)"
-                        fontSize="12"
-                        fontWeight="600"
-                      >
-                        Deflected · 0 bytes exited VPC
-                      </text>
-                    </motion.g>
-                  )}
-                </motion.g>
-              )}
-            </AnimatePresence>
-          </svg>
-
-          {/* Crisp Live Intercepted Status Pill right below the shield */}
-          <div className="mt-2 min-h-[28px] flex items-center justify-center">
-            <AnimatePresence mode="wait">
-              {simState === "blocked" ? (
-                <motion.span
-                  key={`pill-${runId}`}
-                  data-egress-blocked="true"
-                  initial={{ opacity: 0, y: 4, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -3 }}
-                  transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-                  className="inline-flex items-center gap-2 rounded-full border border-[var(--vd-vermilion-border)] bg-[var(--vd-vermilion-soft)] px-3.5 py-1 font-mono text-xs font-medium tone-vermilion"
-                >
-                  <ShieldAlert className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
-                  <span>INTERCEPTED · SecurityEgressViolation · 0B transmitted</span>
-                </motion.span>
-              ) : simState === "firing" ? (
-                <motion.span
-                  key="firing-pill"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="inline-flex items-center gap-2 font-mono text-xs tone-ochre"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--vd-ochre)] vd-pulse-dot" />
-                  <span>Restricted T4 packet approaching boundary…</span>
-                </motion.span>
-              ) : (
-                <span className="text-xs ink-muted">
-                  Click &ldquo;Simulate restricted egress&rdquo; to fire a live T4 boundary test.
-                </span>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-      </SpotlightSurface>
-
-      {/* Quiet inline telemetry line */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-num">
-        <span className="inline-flex items-center gap-2 tone-sage">
-          <ShieldCheck className="h-3.5 w-3.5 stroke-[1.5]" />
-          0 restricted bytes sent externally
-        </span>
-        <span className="font-mono ink-muted">
-          {tocOffset !== null
-            ? `TOC offset +${tocOffset} (pdf_page = folio + ${tocOffset})`
-            : `Profile: ${profileLabel}`}
-        </span>
+      {/* Live 60fps HTML5 Canvas Stage */}
+      <div className="rounded-xl border desk-border bg-[#040814]/65 overflow-x-auto p-2 sm:p-3">
+        <canvas
+          ref={canvasRef}
+          data-firewall-canvas="true"
+          className="w-full min-w-[680px] h-auto block"
+          style={{ aspectRatio: "960 / 290" }}
+        />
       </div>
-    </div>
+
+      {/* Scrolling ECU-Style Hex Telemetry Console */}
+      <div className="rounded-xl border desk-border bg-[#030610]/72 px-4 py-3 font-mono text-[11px] space-y-1.5 overflow-hidden">
+        <div className="flex items-center justify-between text-[11px] border-b desk-border pb-1.5 mb-2">
+          <span className="inline-flex items-center gap-2 tone-sage">
+            <ShieldCheck className="h-3.5 w-3.5 stroke-[1.8]" />
+            <span>EgressGuard Telemetry Console · 0B Restricted Egress</span>
+          </span>
+          <span className="ink-muted">
+            {tocOffset !== null
+              ? `TOC Offset +${tocOffset} (pdf = folio + ${tocOffset})`
+              : `Profile: ${profileLabel}`}
+          </span>
+        </div>
+
+        <div className="space-y-1 max-h-[88px] overflow-y-auto no-scrollbar">
+          {logs.map((entry) => (
+            <div
+              key={entry.id}
+              data-egress-blocked={entry.kind === "blocked" ? "true" : undefined}
+              className={
+                entry.kind === "blocked"
+                  ? "tone-vermilion truncate font-medium"
+                  : entry.kind === "inbound"
+                    ? "tone-sage truncate"
+                    : "ink-muted truncate"
+              }
+            >
+              {entry.line}
+            </div>
+          ))}
+        </div>
+
+        {lastBlocked && (
+          <p className="sr-only" data-egress-status="intercepted">
+            INTERCEPTED · SecurityEgressViolation · 0B transmitted
+          </p>
+        )}
+      </div>
+        </div>
+    </SpotlightGlass>
   );
 }

@@ -12,6 +12,8 @@ import {
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 import { SlotStateBadge, TierBadge } from "@/components/common/StatusBadges";
 import { useToast } from "@/components/common/ToastProvider";
+import { SpotlightGlass } from "@/components/motion/SpotlightGlass";
+import { playBlockThud, playVerifyChord } from "@/components/motion/sound";
 import { injectConflict, resolveConflict } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ConflictRecord, DealState, UserRole } from "@/types/veridesk";
@@ -119,7 +121,10 @@ function ConflictRow({
 
         <div className="flex items-center gap-3 text-xs font-num">
           {conflict.delta !== null && (
-            <span className="tone-ochre font-medium">Δ {conflict.delta}</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--vd-vermilion-border)] bg-[var(--vd-vermilion-soft)] px-2.5 py-0.5 tone-vermilion font-semibold">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--vd-vermilion)] vd-pulse-dot" />
+              Δ {conflict.delta}
+            </span>
           )}
           <span className="ink-muted">Raw values immutable</span>
         </div>
@@ -129,14 +134,14 @@ function ConflictRow({
         {conflict.explanation}
       </p>
 
-      {/* Side-by-Side Hairline Comparison */}
-      <div className="grid grid-cols-1 md:grid-cols-2 md:divide-x divide-[var(--vd-hairline)] border-y desk-border">
+      {/* Side-by-Side Frosted Glass Comparison */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <label
           className={cn(
-            "p-4 md:pr-6 cursor-pointer flex items-start justify-between gap-3 transition-colors duration-150",
+            "glass-tile rounded-xl p-4 cursor-pointer flex items-start justify-between gap-3 transition-all duration-150",
             !useCustom && selectedChoice === conflict.tier_winner_value
-              ? "bg-[var(--vd-surface-hover)]"
-              : "hover:bg-[var(--vd-surface-hover)]"
+              ? "border-[var(--vd-brass-border)] bg-[var(--vd-brass-soft)]"
+              : "hover:border-[var(--vd-hairline-strong)]"
           )}
         >
           <div className="flex items-start gap-3 min-w-0">
@@ -174,10 +179,10 @@ function ConflictRow({
 
         <label
           className={cn(
-            "p-4 md:pl-6 cursor-pointer flex items-start justify-between gap-3 border-t md:border-t-0 desk-border transition-colors duration-150",
+            "glass-tile rounded-xl p-4 cursor-pointer flex items-start justify-between gap-3 transition-all duration-150",
             !useCustom && selectedChoice === conflict.competing_value
-              ? "bg-[var(--vd-surface-hover)]"
-              : "hover:bg-[var(--vd-surface-hover)]"
+              ? "border-[var(--vd-brass-border)] bg-[var(--vd-brass-soft)]"
+              : "hover:border-[var(--vd-hairline-strong)]"
           )}
         >
           <div className="flex items-start gap-3 min-w-0">
@@ -370,6 +375,7 @@ export function ConflictsOverrideTab({
         role
       );
       onDealUpdated(next);
+      playBlockThud();
       pushToast({
         tone: "error",
         title: "Conflict injected",
@@ -407,14 +413,15 @@ export function ConflictsOverrideTab({
         role
       );
       onDealUpdated(next);
+      playVerifyChord();
       pushToast({
         tone: next.hard_block ? "info" : "success",
         title: next.hard_block
           ? "Conflict resolved"
-          : "Conflict resolved · gate unlocked",
+          : "Vault unlocked · gate open",
         description: next.hard_block
           ? `${next.hard_block_reasons.length} blocker(s) remain active.`
-          : "All blocking conflicts cleared. IC section 10 is now open.",
+          : "All blocking conflicts cleared. WebGL stage cooled to Sapphire.",
         hash: next.audit_summary.chain_head_hash,
       });
     } catch (err) {
@@ -444,6 +451,7 @@ export function ConflictsOverrideTab({
         role
       );
       onDealUpdated(next);
+      playVerifyChord();
       pushToast({
         tone: next.hard_block ? "info" : "success",
         title: "Override applied",
@@ -462,8 +470,9 @@ export function ConflictsOverrideTab({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Clean Top Bar */}
+    <SpotlightGlass className="rounded-2xl p-6 lg:p-7">
+      <div className="space-y-6">
+        {/* Clean Top Bar */}
       <div className="border-b desk-border pb-4 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3">
@@ -638,6 +647,7 @@ export function ConflictsOverrideTab({
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </SpotlightGlass>
   );
 }

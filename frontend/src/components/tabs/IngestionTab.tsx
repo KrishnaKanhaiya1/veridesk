@@ -16,6 +16,7 @@ import {
 } from "@/components/common/StatusBadges";
 import { useToast } from "@/components/common/ToastProvider";
 import { DualFirewallBlueprint } from "@/components/tabs/DualFirewallBlueprint";
+import { SpotlightGlass } from "@/components/motion/SpotlightGlass";
 import { fetchModelRegistry, ingestCustomDeal } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
@@ -358,11 +359,10 @@ export function IngestionTab({
         />
       </motion.div>
 
-      {/* Clean 2-Column Split Separated by 1px Hairline */}
-      <motion.div
-        variants={BAND_VARIANTS}
-        className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-[var(--vd-hairline)] gap-8 lg:gap-0 border-b desk-border pb-10"
-      >
+      {/* Clean 2-Column Glass Split */}
+      <motion.div variants={BAND_VARIANTS}>
+        <SpotlightGlass className="rounded-2xl p-6 lg:p-7">
+          <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-[var(--vd-hairline)] gap-8 lg:gap-0">
         {/* Left 6: Multi-File Upload & Route Controls */}
         <form
           onSubmit={handleIngestSubmit}
@@ -652,13 +652,17 @@ export function IngestionTab({
           </div>
 
           <p className="text-xs ink-muted">
-            Tip: Use <kbd className="font-mono ink-2">Ctrl K</kbd> to jump straight to any extracted slot or trigger live policy checks.
+            Tip: Use <kbd className="font-mono ink-2">⌘K</kbd> to jump straight to any extracted slot or trigger live policy checks.
           </p>
         </div>
+          </div>
+        </SpotlightGlass>
       </motion.div>
 
-      {/* Frameless Hairline Document Registry Table */}
-      <motion.div variants={BAND_VARIANTS} className="space-y-3">
+      {/* Frosted-Glass Document Registry Table */}
+      <motion.div variants={BAND_VARIANTS}>
+        <SpotlightGlass className="rounded-2xl p-6 lg:p-7">
+          <div className="space-y-4">
         <div className="flex items-baseline justify-between gap-4">
           <h2 className="text-base font-medium ink">Document registry</h2>
           <span className="text-xs font-num ink-muted">
@@ -743,6 +747,8 @@ export function IngestionTab({
             </tbody>
           </table>
         </div>
+          </div>
+        </SpotlightGlass>
       </motion.div>
 
       {/* Model & API Registry Modal */}

@@ -9,7 +9,8 @@ import { HeadroomGauge } from "@/components/charts/HeadroomGauge";
 import { CustomRangeSlider } from "@/components/common/CustomRangeSlider";
 import { ComplianceBadge } from "@/components/common/StatusBadges";
 import { useToast } from "@/components/common/ToastProvider";
-import { SpotlightSurface } from "@/components/motion/SpotlightSurface";
+import { SpotlightGlass } from "@/components/motion/SpotlightGlass";
+import { playBlockThud, playGlassTap } from "@/components/motion/sound";
 import { simulateBid } from "@/lib/api";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -169,6 +170,11 @@ export function AnalyticsPolicyTab({
         }`,
         hash: updated.audit_summary.chain_head_hash,
       });
+      if (updated.compliance_checks.some((c) => c.status === "FAIL")) {
+        playBlockThud();
+      } else {
+        playGlassTap();
+      }
     } catch (err) {
       pushToast({
         tone: "error",
@@ -211,32 +217,34 @@ export function AnalyticsPolicyTab({
       variants={CONTAINER_VARIANTS}
       initial="hidden"
       animate="show"
-      className="space-y-10"
+      className="space-y-6"
     >
-      {/* BAND A — Borderless Financial Trajectory & Anchor Allocation */}
-      <motion.section
-        variants={BAND_VARIANTS}
-        className="grid grid-cols-1 xl:grid-cols-12 xl:divide-x divide-[var(--vd-hairline)] gap-8 xl:gap-0"
-      >
-        <div className="xl:col-span-7 xl:pr-8">
-          <FinancialsChart series={deal.financial_timeseries} theme={theme} />
-        </div>
-        <div className="xl:col-span-5 xl:pl-8">
-          <AnchorDonutChart
-            anchor={deal.anchor_category_breakdown}
-            deal={deal}
-            theme={theme}
-          />
-        </div>
+      {/* BAND A — Frosted-Glass Financial Trajectory & Anchor Allocation */}
+      <motion.section variants={BAND_VARIANTS}>
+        <SpotlightGlass className="rounded-2xl p-6 lg:p-7">
+          <div className="grid grid-cols-1 xl:grid-cols-12 xl:divide-x divide-[var(--vd-hairline)] gap-8 xl:gap-0">
+            <div className="xl:col-span-7 xl:pr-8">
+              <FinancialsChart series={deal.financial_timeseries} theme={theme} />
+            </div>
+            <div className="xl:col-span-5 xl:pl-8">
+              <AnchorDonutChart
+                anchor={deal.anchor_category_breakdown}
+                deal={deal}
+                theme={theme}
+              />
+            </div>
+          </div>
+        </SpotlightGlass>
       </motion.section>
 
-      {/* BAND B — Sculptural What-If Simulator & Precision Headroom Ruler */}
+      {/* BAND B — Sculptural What-If Simulator & 36-Bar Luminous Reactor */}
       <motion.section
         variants={BAND_VARIANTS}
         id="section-simulator"
-        className="border-y desk-border scroll-mt-16"
+        className="scroll-mt-20"
       >
-        <SpotlightSurface className="py-8 px-1 space-y-8 rounded-md">
+        <SpotlightGlass className="rounded-2xl p-6 lg:p-7">
+          <div className="space-y-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-[var(--vd-hairline)] gap-8 lg:gap-0">
           {/* Left: Bid Controls */}
           <div className="lg:col-span-6 lg:pr-8 flex flex-col justify-between gap-6">
@@ -466,15 +474,18 @@ export function AnalyticsPolicyTab({
             </table>
           </div>
         </div>
-        </SpotlightSurface>
+          </div>
+        </SpotlightGlass>
       </motion.section>
 
-      {/* BAND C — Expandable Policy Ledger (7) + Manual Error Autopsy (5) */}
+      {/* BAND C — Frosted-Glass Expandable Policy Ledger (7) + Manual Error Autopsy (5) */}
       <motion.section
         variants={BAND_VARIANTS}
         id="section-policy"
-        className="grid grid-cols-1 xl:grid-cols-12 xl:divide-x divide-[var(--vd-hairline)] gap-10 xl:gap-0 scroll-mt-16"
+        className="scroll-mt-20"
       >
+        <SpotlightGlass className="rounded-2xl p-6 lg:p-7">
+          <div className="grid grid-cols-1 xl:grid-cols-12 xl:divide-x divide-[var(--vd-hairline)] gap-10 xl:gap-0">
         {/* Left 7: Expandable Hairline Policy Rows (NO card wall!) */}
         <div className="xl:col-span-7 xl:pr-8 pl-1 space-y-3">
           <div className="flex items-baseline justify-between gap-2 px-1">
@@ -642,13 +653,14 @@ export function AnalyticsPolicyTab({
             </div>
           )}
         </div>
+          </div>
+        </SpotlightGlass>
       </motion.section>
 
-      {/* BAND D — Folio 141 Peer Table + Tabbed DecimalDAG Hairline Ledger */}
-      <motion.section
-        variants={BAND_VARIANTS}
-        className="border-t desk-border pt-8 space-y-10"
-      >
+      {/* BAND D — Frosted-Glass Folio 141 Peer Table + Tabbed DecimalDAG */}
+      <motion.section variants={BAND_VARIANTS}>
+        <SpotlightGlass className="rounded-2xl p-6 lg:p-7">
+          <div className="space-y-10">
         {deal.peer_comparison_table.length > 0 && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -876,6 +888,8 @@ export function AnalyticsPolicyTab({
             </motion.div>
           </AnimatePresence>
         </div>
+          </div>
+        </SpotlightGlass>
       </motion.section>
     </motion.div>
   );

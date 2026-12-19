@@ -2,8 +2,8 @@
 
 import React from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { OdometerValue } from "@/components/motion/OdometerValue";
-import { cn, deriveLiveExposure, formatIndianInt } from "@/lib/utils";
+import { CountUpNumber } from "@/components/motion/CountUpNumber";
+import { cn, deriveLiveExposure } from "@/lib/utils";
 import { DealState } from "@/types/veridesk";
 
 interface HeadroomGaugeProps {
@@ -12,9 +12,9 @@ interface HeadroomGaugeProps {
   previewPriceHigh?: number;
 }
 
-// Calibrated scale covers 0% -> 115% so the 100% Limit notch sits inside the ruler
 const SCALE_MAX = 115;
-const TICKS = [0, 50, 85, 100];
+const BAR_COUNT = 36;
+const LIMIT_BAR_INDEX = Math.floor((100 / SCALE_MAX) * BAR_COUNT); // Bar #31 = 100% Limit
 
 const SPRING_CRISP = {
   type: "spring" as const,
@@ -23,6 +23,11 @@ const SPRING_CRISP = {
   mass: 0.9,
 };
 
+/**
+ * 36-Bar Dynamic Luminous Vertical Spectrum Visualizer ("Smart Incentive" craft).
+ * Physically illuminates bars across Cobalt/Emerald (<85%) -> Gold (85-100%) ->
+ * pulsing Molten Crimson (>100%) with a glowing 100% LIMIT laser divider.
+ */
 export function HeadroomGauge({
   deal,
   previewBidCr,
@@ -30,27 +35,28 @@ export function HeadroomGauge({
 }: HeadroomGaugeProps) {
   const prefersReduced = useReducedMotion();
   const snap = deriveLiveExposure(deal, previewBidCr, previewPriceHigh);
-  const fillPct = Math.min(100, Math.max(0, (snap.primaryUtilPct / SCALE_MAX) * 100));
-  const pipelineWidthPct = Math.min(
-    fillPct,
-    Math.max(0, (snap.pipelinePct / SCALE_MAX) * 100)
-  );
-  const limitNotchPct = (100 / SCALE_MAX) * 100;
-  const breachWidthPct = snap.isBreach ? Math.max(0, fillPct - limitNotchPct) : 0;
 
-  const statusColor = snap.isBreach
-    ? "var(--vd-vermilion)"
+  const filledBars = Math.min(
+    BAR_COUNT,
+    Math.max(0, Math.round((snap.primaryUtilPct / SCALE_MAX) * BAR_COUNT))
+  );
+  const pipelineBars = Math.min(
+    filledBars,
+    Math.max(0, Math.round((snap.pipelinePct / SCALE_MAX) * BAR_COUNT))
+  );
+  const limitPctPos = (LIMIT_BAR_INDEX / BAR_COUNT) * 100;
+
+  const statusTone = snap.isBreach
+    ? "tone-vermilion"
     : snap.primaryUtilPct > 90
-      ? "var(--vd-ochre)"
-      : "var(--vd-sage)";
+      ? "tone-ochre"
+      : "tone-sage";
 
   const statusLabel = snap.isBreach
-    ? "Breach · blocked"
+    ? "BREACH · BLOCKED"
     : snap.primaryUtilPct > 90
-      ? "Near ceiling"
-      : "Within limit";
-
-  const springTx = prefersReduced ? { duration: 0 } : SPRING_CRISP;
+      ? "NEAR CEILING"
+      : "WITHIN LIMIT";
 
   return (
     <div
@@ -58,7 +64,7 @@ export function HeadroomGauge({
       data-breach-active={snap.isBreach ? "true" : "false"}
       className="flex flex-col justify-between gap-6 h-full"
     >
-      {/* Sculptural Focal Readout with Vertical Digit-Slot Odometer */}
+      {/* Sculptural Hero Utilization Readout */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="ink-muted">
@@ -68,20 +74,23 @@ export function HeadroomGauge({
           </span>
           <span
             className={cn(
-              "inline-flex items-center gap-1.5 font-medium whitespace-nowrap",
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap",
               snap.isBreach
-                ? "tone-vermilion"
+                ? "border-[var(--vd-vermilion-border)] bg-[var(--vd-vermilion-soft)] tone-vermilion"
                 : snap.primaryUtilPct > 90
-                  ? "tone-ochre"
-                  : "tone-sage"
+                  ? "border-[var(--vd-ochre-border)] bg-[var(--vd-ochre-soft)] tone-ochre"
+                  : "border-[var(--vd-sage-border)] bg-[var(--vd-sage-soft)] tone-sage"
             )}
           >
             <span
               className={cn(
                 "h-1.5 w-1.5 rounded-full",
-                snap.isBreach && "vd-pulse-dot"
+                snap.isBreach
+                  ? "bg-[var(--vd-vermilion)] vd-pulse-dot"
+                  : snap.primaryUtilPct > 90
+                    ? "bg-[var(--vd-ochre)]"
+                    : "bg-[var(--vd-sage)]"
               )}
-              style={{ backgroundColor: statusColor }}
             />
             {statusLabel}
           </span>
@@ -90,36 +99,46 @@ export function HeadroomGauge({
         <div className="flex flex-wrap items-baseline justify-between gap-4">
           <div
             className={cn(
-              "text-5xl font-medium tracking-tight font-num leading-none",
-              snap.isBreach
-                ? "tone-vermilion"
-                : snap.primaryUtilPct > 90
-                  ? "tone-ochre"
-                  : "ink"
+              "text-5xl xl:text-6xl font-semibold tracking-tight leading-none",
+              statusTone
             )}
           >
-            <OdometerValue value={`${snap.primaryUtilPct.toFixed(2)}%`} />
+            <CountUpNumber
+              value={snap.primaryUtilPct}
+              decimals={2}
+              suffix="%"
+              indianFormat={false}
+              durationMs={420}
+            />
           </div>
 
-          <div className="text-right text-xs font-num space-y-0.5">
+          <div className="text-right text-xs font-num space-y-1">
             <div
               className={cn(
-                "font-medium",
+                "font-semibold",
                 snap.isBreach ? "tone-vermilion" : "tone-sage"
               )}
             >
               {snap.isBreach ? (
                 <>
                   Over limit by{" "}
-                  <OdometerValue
-                    value={`₹${Math.abs(snap.primaryHeadroomCr).toFixed(2)} Cr`}
+                  <CountUpNumber
+                    value={Math.abs(snap.primaryHeadroomCr)}
+                    decimals={2}
+                    prefix="₹"
+                    suffix=" Cr"
+                    durationMs={380}
                   />
                 </>
               ) : (
                 <>
                   Headroom{" "}
-                  <OdometerValue
-                    value={`₹${snap.primaryHeadroomCr.toFixed(2)} Cr`}
+                  <CountUpNumber
+                    value={snap.primaryHeadroomCr}
+                    decimals={2}
+                    prefix="₹"
+                    suffix=" Cr"
+                    durationMs={380}
                   />
                 </>
               )}
@@ -135,170 +154,204 @@ export function HeadroomGauge({
         </div>
       </div>
 
-      {/* Precision Architectural Headroom Ruler + Live Sliding Vertical Needle */}
-      <div className="space-y-2">
-        <div className="relative pt-6 pb-4">
-          {/* 100% Limit Notch Label */}
+      {/* 36-Bar Dynamic Luminous Vertical Spectrum Visualizer */}
+      <div className="space-y-2.5">
+        <div className="relative pt-6 pb-2">
+          {/* 100% Limit Laser Label */}
           <div
-            className="absolute top-0 -translate-x-1/2 text-xs font-mono tone-vermilion whitespace-nowrap"
-            style={{ left: `${limitNotchPct}%` }}
+            className="absolute top-0 -translate-x-1/2 font-mono text-[11px] font-semibold tone-vermilion whitespace-nowrap"
+            style={{ left: `${limitPctPos}%` }}
           >
-            100% limit
+            100% LIMIT
           </div>
 
-          {/* Ruler Track */}
-          <div className="relative h-3 w-full bg-[var(--vd-hairline)] overflow-visible">
-            {/* Existing pipeline base */}
-            <motion.div
-              className="absolute inset-y-0 left-0 opacity-60"
-              initial={false}
-              animate={{ width: `${pipelineWidthPct}%` }}
-              transition={springTx}
-              style={{ backgroundColor: "var(--vd-steel)" }}
-            />
-            {/* Proposed bid increment */}
-            <motion.div
-              className="absolute inset-y-0"
-              initial={false}
-              animate={{
-                left: `${pipelineWidthPct}%`,
-                width: `${Math.max(0, fillPct - pipelineWidthPct)}%`,
-                backgroundColor: statusColor,
-              }}
-              transition={springTx}
-            />
+          <div
+            data-spectrum-reactor="true"
+            className="relative flex h-16 items-end gap-[3px] rounded-lg px-0.5"
+          >
+            {Array.from({ length: BAR_COUNT }).map((_, i) => {
+              const norm = i / (BAR_COUNT - 1);
+              // Precision equalizer wave curve rising gently into peak zone
+              const baseH = 0.56 + 0.44 * Math.sin(norm * Math.PI * 0.88 + 0.15);
+              const isLit = i < filledBars;
+              const isPipeline = i < pipelineBars;
+              const isOver = i >= LIMIT_BAR_INDEX;
 
-            {/* Animated Diagonal Vermilion Breach Hatch past 100% notch */}
-            {breachWidthPct > 0 && (
-              <motion.div
-                aria-hidden="true"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1, width: `${breachWidthPct}%` }}
-                transition={springTx}
-                className="absolute inset-y-0 vd-breach-hatch"
-                style={{ left: `${limitNotchPct}%` }}
-              />
-            )}
+              let barColor = "rgba(255,255,255,0.10)";
+              let barGlow = "none";
 
-            {/* Sharp vertical 100% notch */}
-            <div
-              aria-hidden="true"
-              className="absolute -top-1.5 -bottom-1.5 w-[1.5px] bg-[var(--vd-vermilion)]"
-              style={{ left: `${limitNotchPct}%` }}
-            />
+              if (isLit) {
+                if (snap.isBreach && isOver) {
+                  barColor = "#F43F5E";
+                  barGlow = "0 0 12px rgba(244,63,94,0.85)";
+                } else if (snap.isBreach) {
+                  barColor = isPipeline ? "#FB7185" : "#DC2626";
+                  barGlow = "0 0 8px rgba(220,38,38,0.45)";
+                } else if (snap.primaryUtilPct > 90 && !isPipeline) {
+                  barColor = "#E5A952";
+                  barGlow = "0 0 10px rgba(229,169,82,0.65)";
+                } else if (isPipeline) {
+                  barColor = "#60A5FA";
+                  barGlow = "0 0 6px rgba(96,165,250,0.35)";
+                } else {
+                  barColor = "#34D399";
+                  barGlow = "0 0 9px rgba(52,211,153,0.55)";
+                }
+              }
 
-            {/* Sliding Precision Vertical Indicator Needle */}
-            <motion.div
-              aria-hidden="true"
-              data-ruler-needle="true"
-              initial={false}
-              animate={{ left: `${fillPct}%` }}
-              transition={springTx}
-              className="pointer-events-none absolute -top-2.5 -bottom-2 -translate-x-1/2 flex flex-col items-center"
-            >
-              <span
-                className="h-0 w-0 border-l-[4px] border-r-[4px] border-t-[5px] border-l-transparent border-r-transparent"
-                style={{ borderTopColor: statusColor }}
-              />
-              <span
-                className="w-[1.5px] flex-1"
-                style={{ backgroundColor: statusColor }}
-              />
-            </motion.div>
-          </div>
-
-          {/* Calibrated Tick Marks */}
-          <div className="relative mt-2 h-4 text-xs font-num ink-muted">
-            {TICKS.map((t) => {
-              const left = (t / SCALE_MAX) * 100;
               return (
-                <div
-                  key={t}
+                <motion.div
+                  key={i}
+                  initial={false}
+                  animate={{
+                    height: isLit ? `${Math.round(baseH * 100)}%` : "38%",
+                    opacity: isLit ? 1 : 0.45,
+                  }}
+                  transition={
+                    prefersReduced
+                      ? { duration: 0 }
+                      : {
+                          ...SPRING_CRISP,
+                          delay: isLit ? Math.min(0.18, i * 0.004) : 0,
+                        }
+                  }
                   className={cn(
-                    "absolute top-0 flex flex-col",
-                    t === 0 ? "items-start" : "-translate-x-1/2 items-center"
+                    "flex-1 rounded-[2px]",
+                    isLit && snap.isBreach && isOver && "vd-breach-pulse"
                   )}
-                  style={{ left: `${left}%` }}
-                >
-                  <span className="h-1.5 w-px bg-[var(--vd-hairline-strong)] mb-0.5" />
-                  <span className={t === 100 ? "tone-vermilion" : ""}>{t}%</span>
-                </div>
+                  style={{
+                    backgroundColor: barColor,
+                    boxShadow: barGlow,
+                  }}
+                />
               );
             })}
+
+            {/* Glowing 100% LIMIT Vertical Laser Divider */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-1.5 -bottom-1.5 w-[2px] rounded-full bg-[#F43F5E]"
+              style={{
+                left: `${limitPctPos}%`,
+                boxShadow: "0 0 12px rgba(244,63,94,0.95)",
+              }}
+            />
+          </div>
+
+          <div className="mt-2 flex items-center justify-between font-mono text-[11px] ink-muted">
+            <span>0%</span>
+            <span>50%</span>
+            <span>85%</span>
+            <span className="tone-vermilion pr-5">100%</span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs ink-muted pt-1">
+        <div className="flex flex-wrap items-center gap-4 text-[11px] ink-muted">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-3 bg-[var(--vd-steel)] opacity-70" />
+            <span className="h-2 w-2 rounded-full bg-[#60A5FA]" />
             Existing pipeline
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-3" style={{ backgroundColor: statusColor }} />
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{
+                backgroundColor: snap.isBreach
+                  ? "#F43F5E"
+                  : snap.primaryUtilPct > 90
+                    ? "#E5A952"
+                    : "#34D399",
+              }}
+            />
             Proposed bid
           </span>
-          {snap.isBreach && (
-            <span className="inline-flex items-center gap-1.5 tone-vermilion">
-              <span className="h-2 w-3 vd-breach-hatch" />
-              Over limit hatch
-            </span>
-          )}
         </div>
       </div>
 
-      {/* 4 Unboxed Hairline Sub-Metrics powered by OdometerValue */}
-      <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t desk-border pt-4 text-xs">
-        <div>
-          <span className="ink-muted block">RBI direct 20%</span>
+      {/* 4 Live-Recalculating Frosted-Glass Sub-Metrics */}
+      <div className="grid grid-cols-2 gap-3 border-t desk-border pt-4 text-xs">
+        <div className="glass-tile rounded-xl px-3.5 py-3">
+          <span className="ink-muted block text-[11px]">RBI Direct 20%</span>
           <span
             data-live-metric="rbi-cme"
             className={cn(
-              "mt-1 block text-sm font-num font-medium",
+              "mt-1 inline-flex items-baseline gap-1.5 text-sm font-semibold",
               snap.rbiHeadroomCr < 0 ? "tone-vermilion" : "ink"
             )}
           >
-            <OdometerValue
-              value={`${snap.rbiUtilPct.toFixed(1)}% · ₹${snap.rbiHeadroomCr.toFixed(1)} Cr`}
+            <CountUpNumber
+              value={snap.rbiUtilPct}
+              decimals={1}
+              suffix="%"
+              indianFormat={false}
+              durationMs={380}
+            />
+            <span className="ink-muted text-[11px]">·</span>
+            <CountUpNumber
+              value={snap.rbiHeadroomCr}
+              decimals={1}
+              prefix="₹"
+              suffix=" Cr"
+              durationMs={380}
+              className="text-xs"
             />
           </span>
         </div>
 
-        <div>
-          <span className="ink-muted block">Single scrip 10%</span>
+        <div className="glass-tile rounded-xl px-3.5 py-3">
+          <span className="ink-muted block text-[11px]">Single Scrip 10%</span>
           <span
             data-live-metric="single-scrip"
             className={cn(
-              "mt-1 block text-sm font-num font-medium",
+              "mt-1 inline-flex items-baseline gap-1.5 text-sm font-semibold",
               snap.scripHeadroomCr < 0 ? "tone-vermilion" : "ink"
             )}
           >
-            <OdometerValue
-              value={`${snap.scripUtilPct.toFixed(1)}% · ₹${snap.scripHeadroomCr.toFixed(1)} Cr`}
+            <CountUpNumber
+              value={snap.scripUtilPct}
+              decimals={1}
+              suffix="%"
+              indianFormat={false}
+              durationMs={380}
+            />
+            <span className="ink-muted text-[11px]">·</span>
+            <CountUpNumber
+              value={snap.scripHeadroomCr}
+              decimals={1}
+              prefix="₹"
+              suffix=" Cr"
+              durationMs={380}
+              className="text-xs"
             />
           </span>
         </div>
 
-        <div>
-          <span className="ink-muted block">Bid lots &amp; stop-loss</span>
+        <div className="glass-tile rounded-xl px-3.5 py-3">
+          <span className="ink-muted block text-[11px]">Bid Lots &amp; Stop-Loss</span>
           <span
             data-live-metric="bid-lots"
-            className="mt-1 inline-flex items-baseline gap-1.5 text-sm font-num font-medium ink"
+            className="mt-1 inline-flex items-baseline gap-2 text-sm font-semibold ink"
           >
-            <OdometerValue value={formatIndianInt(snap.liveBidLots)} />
-            <span data-live-metric="stop-loss" className="text-xs ink-muted">
+            <CountUpNumber value={snap.liveBidLots} decimals={0} durationMs={380} />
+            <span data-live-metric="stop-loss" className="text-[11px] ink-muted font-num">
               SL ₹{snap.liveStopLossPrice.toFixed(0)}
             </span>
           </span>
         </div>
 
-        <div>
-          <span className="ink-muted block">25x QIB allotment</span>
+        <div className="glass-tile rounded-xl px-3.5 py-3">
+          <span className="ink-muted block text-[11px]">25x QIB Allotment</span>
           <span
             data-live-metric="qib-25x"
-            className="mt-1 inline-flex items-baseline gap-1.5 text-sm font-num font-medium tone-brass"
+            className="mt-1 inline-flex items-baseline gap-1.5 text-sm font-semibold tone-brass"
           >
-            <OdometerValue value={`₹${snap.live25xAllotCr.toFixed(2)} Cr`} />
-            <span className="text-xs ink-muted">
+            <CountUpNumber
+              value={snap.live25xAllotCr}
+              decimals={2}
+              prefix="₹"
+              suffix=" Cr"
+              durationMs={380}
+            />
+            <span className="text-[11px] ink-muted font-num">
               ({snap.live25xHoldingPct.toFixed(2)}%)
             </span>
           </span>

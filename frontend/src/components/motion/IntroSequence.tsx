@@ -3,84 +3,76 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
-const INTRO_SESSION_KEY = "veridesk_intro_seen";
+const INTRO_KEY = "veridesk_intro_v3_seen";
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
-const DETERMINISTIC_CHECKS = [
-  "DECIMAL_DAG · 28-DIGIT PRECISION",
-  "EGRESS_GUARD · 0B RESTRICTED EGRESS",
-  "RHP_ROUTER · FOLIO OFFSET +5",
-  "AUDIT_CHAIN · SHA-256 LOCKED",
+const ENGINE_RAILS = [
+  { label: "DecimalDAG 28-Digit", status: "EXACT", delay: 1.1 },
+  { label: "EgressGuard 0B Leak", status: "LOCKED", delay: 1.28 },
+  { label: "Folio Router +5", status: "CALIBRATED", delay: 1.46 },
+  { label: "SHA-256 Audit Chain", status: "VERIFIED", delay: 1.64 },
 ];
 
 interface IntroSequenceProps {
-  /** Increment to manually replay the cinematic intro sequence. */
   replayCount?: number;
 }
 
 /**
- * 1.9s Institutional Vault Unlock sequence:
- * Beat 1 (0.00-0.55s): SVG architectural frame & central aperture reticle pathLength draw.
- * Beat 2 (0.35-0.90s): "VeriDesk DCM" in Instrument Serif rises out of clip-path mask.
- * Beat 3 (0.70-1.45s): 4 IBM Plex Mono deterministic checks tick in sequentially (110ms stagger).
- * Beat 4 (1.45-1.90s): Clean architectural vertical curtain lift (clipPath inset 0 0 100% 0).
+ * Properly paced 3.0s cinema opening curtain over the live WebGL liquid-silk shader.
+ * 0.0-0.8s: Architectural diamond/vault reticle draws in gold/white.
+ * 0.5-1.4s: Instrument Serif "VeriDesk DCM" + subtitle rises from mask.
+ * 1.1-2.3s: 4 deterministic engine rails fill smoothly with animated progress bars.
+ * 2.45-3.0s: Cinema lift/scale veil reveal (scale 1 -> 1.03, opacity 1 -> 0).
  */
 export function IntroSequence({ replayCount = 0 }: IntroSequenceProps) {
   const prefersReduced = useReducedMotion();
   const [phase, setPhase] = useState<"hidden" | "playing" | "lifting">("hidden");
   const [runId, setRunId] = useState(0);
 
-  // Initial once-per-session playback
+  // Initial once-per-session reveal
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (prefersReduced) return;
-    if (window.sessionStorage.getItem(INTRO_SESSION_KEY) === "1") return;
-
-    window.sessionStorage.setItem(INTRO_SESSION_KEY, "1");
-    const showTimer = window.setTimeout(() => {
+    if (typeof window === "undefined" || prefersReduced) return;
+    if (window.sessionStorage.getItem(INTRO_KEY) === "1") return;
+    window.sessionStorage.setItem(INTRO_KEY, "1");
+    const t = window.setTimeout(() => {
       setRunId((n) => n + 1);
       setPhase("playing");
     }, 0);
-
-    return () => window.clearTimeout(showTimer);
+    return () => window.clearTimeout(t);
   }, [prefersReduced]);
 
   // Manual replay trigger from top bar
   useEffect(() => {
-    if (replayCount <= 0) return;
-    if (typeof window === "undefined" || prefersReduced) return;
-    const showTimer = window.setTimeout(() => {
+    if (replayCount <= 0 || typeof window === "undefined" || prefersReduced) return;
+    const t = window.setTimeout(() => {
       setRunId((n) => n + 1);
       setPhase("playing");
     }, 0);
-    return () => window.clearTimeout(showTimer);
+    return () => window.clearTimeout(t);
   }, [replayCount, prefersReduced]);
 
-  // Beat timeline & instant skip listeners
+  // Clean chained phase timers (never cancel endTimer on phase transition!)
   useEffect(() => {
     if (phase === "hidden") return;
 
     const dismiss = () => setPhase("hidden");
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" || e.key.length === 1 || e.key === "Enter" || e.key === " ") {
+      if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
         dismiss();
       }
     };
-
     window.addEventListener("keydown", onKey);
 
-    let liftTimer = 0;
-    let endTimer = 0;
+    let timer = 0;
     if (phase === "playing") {
-      liftTimer = window.setTimeout(() => setPhase("lifting"), 1450);
+      timer = window.setTimeout(() => setPhase("lifting"), 2450);
     } else if (phase === "lifting") {
-      endTimer = window.setTimeout(() => setPhase("hidden"), 470);
+      timer = window.setTimeout(() => setPhase("hidden"), 580);
     }
 
     return () => {
       window.removeEventListener("keydown", onKey);
-      if (liftTimer) window.clearTimeout(liftTimer);
-      if (endTimer) window.clearTimeout(endTimer);
+      if (timer) window.clearTimeout(timer);
     };
   }, [phase, runId]);
 
@@ -88,25 +80,24 @@ export function IntroSequence({ replayCount = 0 }: IntroSequenceProps) {
     <AnimatePresence>
       {phase !== "hidden" && (
         <motion.div
-          key={`intro-run-${runId}`}
+          key={`cinema-intro-${runId}`}
           data-intro-sequence="true"
+          data-intro-phase={phase}
           role="status"
           aria-live="polite"
           onClick={() => setPhase("hidden")}
-          initial={{ clipPath: "inset(0% 0% 0% 0%)", opacity: 1 }}
-          animate={{
-            clipPath:
-              phase === "lifting"
-                ? "inset(0% 0% 100% 0%)"
-                : "inset(0% 0% 0% 0%)",
-            opacity: 1,
-          }}
-          exit={{ opacity: 0, transition: { duration: 0.16, ease: EASE_OUT_EXPO } }}
-          transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0A0B0E] text-[#F2F0EA] cursor-pointer select-none px-6"
+          initial={{ opacity: 1, scale: 1 }}
+          animate={
+            phase === "lifting"
+              ? { opacity: 0, scale: 1.03 }
+              : { opacity: 1, scale: 1 }
+          }
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#030610]/78 backdrop-blur-md text-white cursor-pointer select-none px-6"
         >
-          {/* Subtle architectural corner registration marks */}
-          <div className="pointer-events-none absolute inset-6 sm:inset-10">
+          {/* Architectural outer frame */}
+          <div className="pointer-events-none absolute inset-6 sm:inset-10 rounded-xl border border-white/[0.08]">
             <motion.svg
               viewBox="0 0 1000 600"
               preserveAspectRatio="none"
@@ -119,133 +110,122 @@ export function IntroSequence({ replayCount = 0 }: IntroSequenceProps) {
                 y="1"
                 width="998"
                 height="598"
-                stroke="#C99A5B"
-                strokeOpacity="0.32"
-                strokeWidth="1"
+                rx="10"
+                stroke="#E5A952"
+                strokeOpacity="0.34"
+                strokeWidth="1.2"
                 initial={{ pathLength: 0 }}
                 animate={{ pathLength: 1 }}
-                transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+                transition={{ duration: 0.8, ease: EASE_OUT_EXPO }}
               />
             </motion.svg>
           </div>
 
-          <div className="relative flex flex-col items-center">
-            {/* Beat 1: Central aperture reticle SVG */}
+          <div className="relative flex flex-col items-center w-full max-w-md">
+            {/* Stage 1 (0.0-0.8s): Architectural diamond / vault reticle */}
             <svg
-              width="72"
-              height="72"
-              viewBox="0 0 72 72"
+              width="86"
+              height="86"
+              viewBox="0 0 86 86"
               fill="none"
               aria-hidden="true"
-              className="mb-6"
+              className="mb-7 drop-shadow-[0_0_24px_rgba(229,169,82,0.28)]"
             >
-              {/* Outer square frame */}
-              <motion.rect
-                x="8"
-                y="8"
-                width="56"
-                height="56"
-                rx="6"
-                stroke="#F2F0EA"
-                strokeOpacity="0.88"
-                strokeWidth="1.25"
+              <motion.polygon
+                points="43,4 82,43 43,82 4,43"
+                stroke="#FFFFFF"
+                strokeOpacity="0.7"
+                strokeWidth="1.2"
                 initial={{ pathLength: 0 }}
                 animate={{ pathLength: 1 }}
-                transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+                transition={{ duration: 0.78, ease: EASE_OUT_EXPO }}
               />
-              {/* Precision inner aperture circle */}
-              <motion.circle
-                cx="36"
-                cy="36"
-                r="19"
-                stroke="#C99A5B"
-                strokeWidth="1"
-                strokeOpacity="0.72"
-                initial={{ pathLength: 0, rotate: -90 }}
-                animate={{ pathLength: 1, rotate: 0 }}
-                transition={{ duration: 0.52, ease: EASE_OUT_EXPO, delay: 0.06 }}
+              <motion.polygon
+                points="43,14 72,43 43,72 14,43"
+                stroke="#E5A952"
+                strokeWidth="1.35"
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 0.72, delay: 0.08, ease: EASE_OUT_EXPO }}
               />
-              {/* VeriDesk geometric V chevron */}
               <motion.path
-                d="M25 27L36 47L47 27"
-                stroke="#C99A5B"
-                strokeWidth="2"
+                d="M31 33L43 56L55 33"
+                stroke="#FFFFFF"
+                strokeWidth="2.1"
                 strokeLinecap="square"
                 initial={{ pathLength: 0 }}
                 animate={{ pathLength: 1 }}
-                transition={{ duration: 0.45, ease: EASE_OUT_EXPO, delay: 0.14 }}
+                transition={{ duration: 0.62, delay: 0.18, ease: EASE_OUT_EXPO }}
               />
-              {/* Aperture cardinal ticks */}
-              <motion.path
-                d="M36 2V12M36 60V70M2 36H12M60 36H70"
-                stroke="#F2F0EA"
-                strokeOpacity="0.45"
-                strokeWidth="1"
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 0.4, ease: EASE_OUT_EXPO, delay: 0.1 }}
+              <motion.circle
+                cx="43"
+                cy="43"
+                r="2.5"
+                fill="#E5A952"
+                initial={{ scale: 0, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 0.35, delay: 0.55, ease: EASE_OUT_EXPO }}
               />
             </svg>
 
-            {/* Beat 2: Instrument Serif title rising from sharp clip-path mask */}
+            {/* Stage 2 (0.5-1.4s): Instrument Serif headline rises from mask */}
             <div className="overflow-hidden px-2">
               <motion.h1
-                initial={{ clipPath: "inset(100% 0% 0% 0%)", y: 18 }}
+                initial={{ clipPath: "inset(100% 0% 0% 0%)", y: 24 }}
                 animate={{ clipPath: "inset(0% 0% 0% 0%)", y: 0 }}
-                transition={{ duration: 0.55, ease: EASE_OUT_EXPO, delay: 0.35 }}
-                className="font-display text-5xl sm:text-6xl font-normal tracking-[-0.02em] leading-[1.05] text-[#F2F0EA] text-center"
+                transition={{ duration: 0.85, delay: 0.5, ease: EASE_OUT_EXPO }}
+                className="font-display text-5xl sm:text-6xl font-normal tracking-[-0.02em] leading-[1.06] text-white text-center"
               >
                 VeriDesk DCM
               </motion.h1>
             </div>
 
             <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.32, ease: EASE_OUT_EXPO, delay: 0.55 }}
-              className="mt-2.5 text-xs tracking-[0.06em] text-[#9EA3AE] text-center"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.85, ease: EASE_OUT_EXPO }}
+              className="mt-3 text-xs sm:text-[13px] tracking-[0.06em] text-slate-300/90 text-center"
             >
-              Institutional IPO Due Diligence Desk
+              Deterministic IPO Intelligence · Zero Hallucination
             </motion.p>
 
-            {/* Hairline divider */}
-            <motion.div
-              initial={{ scaleX: 0 }}
-              animate={{ scaleX: 1 }}
-              transition={{ duration: 0.45, ease: EASE_OUT_EXPO, delay: 0.6 }}
-              className="my-6 h-px w-64 origin-center bg-[#C99A5B]/40"
-            />
-
-            {/* Beat 3: 4 IBM Plex Mono deterministic checks (110ms stagger) */}
-            <ul className="space-y-2 font-mono text-xs tracking-[0.04em] text-[#9EA3AE]">
-              {DETERMINISTIC_CHECKS.map((line, idx) => (
-                <motion.li
-                  key={line}
-                  initial={{ opacity: 0, x: -6 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{
-                    duration: 0.28,
-                    ease: EASE_OUT_EXPO,
-                    delay: 0.7 + idx * 0.11,
-                  }}
-                  className="flex items-center gap-2.5 whitespace-nowrap"
-                >
-                  <motion.span
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{
-                      type: "spring",
-                      stiffness: 320,
-                      damping: 32,
-                      mass: 0.9,
-                      delay: 0.72 + idx * 0.11,
-                    }}
-                    className="h-1.5 w-1.5 rounded-full bg-[#3F9E72] shrink-0"
-                  />
-                  <span className="text-[#F2F0EA]/90">{line}</span>
-                </motion.li>
+            {/* Stage 3 (1.1-2.3s): 4 Live Deterministic Engine Rails */}
+            <div className="mt-8 w-full space-y-3 rounded-xl bg-[#070C18]/65 border border-white/[0.10] backdrop-blur-xl px-5 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+              {ENGINE_RAILS.map((rail) => (
+                <div key={rail.label} className="space-y-1.5">
+                  <div className="flex items-center justify-between font-mono text-[11px]">
+                    <motion.span
+                      initial={{ opacity: 0.35 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.3, delay: rail.delay }}
+                      className="text-slate-200"
+                    >
+                      {rail.label}
+                    </motion.span>
+                    <motion.span
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.28, delay: rail.delay + 0.45 }}
+                      className="text-emerald-400 tracking-wider"
+                    >
+                      {rail.status}
+                    </motion.span>
+                  </div>
+                  <div className="h-[2.5px] w-full rounded-full bg-white/[0.08] overflow-hidden">
+                    <motion.div
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{
+                        duration: 0.62,
+                        delay: rail.delay,
+                        ease: EASE_OUT_EXPO,
+                      }}
+                      className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#3B82F6] via-[#E5A952] to-[#34D399]"
+                    />
+                  </div>
+                </div>
               ))}
-            </ul>
+            </div>
           </div>
 
           <button
@@ -254,9 +234,9 @@ export function IntroSequence({ replayCount = 0 }: IntroSequenceProps) {
               e.stopPropagation();
               setPhase("hidden");
             }}
-            className="absolute bottom-8 right-10 text-xs font-mono text-[#7D8494] hover:text-[#F2F0EA] transition-colors"
+            className="absolute bottom-8 right-10 rounded-full border border-white/[0.12] bg-white/[0.04] px-3.5 py-1.5 font-mono text-xs text-slate-300 hover:bg-white/[0.09] hover:text-white transition-colors"
           >
-            Skip · Esc
+            Skip Intro · Esc
           </button>
         </motion.div>
       )}

@@ -25,9 +25,9 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "VeriDesk DCM — Institutional IPO Due Diligence Desk",
+  title: "VeriDesk DCM — Kinetic Institutional IPO Terminal",
   description:
-    "AU Small Finance Bank Equity Capital Markets & Treasury IPO due diligence, 28-digit Decimal engine, dual-firewall privacy governance, and IC memo automation.",
+    "AU Small Finance Bank Equity Capital Markets & Treasury IPO due diligence, 28-digit Decimal engine, live dual-firewall governance, and IC memo automation.",
 };
 
 export default function RootLayout({

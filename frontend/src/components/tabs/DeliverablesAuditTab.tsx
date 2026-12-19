@@ -9,7 +9,8 @@ import {
   Lock,
   RefreshCw,
 } from "lucide-react";
-import { SpotlightSurface } from "@/components/motion/SpotlightSurface";
+import { SpotlightGlass } from "@/components/motion/SpotlightGlass";
+import { playGlassTap, playScanTick, playVerifyChord } from "@/components/motion/sound";
 import { useToast } from "@/components/common/ToastProvider";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -129,6 +130,7 @@ export function DeliverablesAuditTab({
   const prefersReduced = useReducedMotion() ?? false;
   const { pushToast } = useToast();
   const [linterRunKey, setLinterRunKey] = useState(0);
+  const [linterScanning, setLinterScanning] = useState(false);
   const [chainPulseKey, setChainPulseKey] = useState(0);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [attestedDealId, setAttestedDealId] = useState<string | null>(null);
@@ -237,10 +239,17 @@ export function DeliverablesAuditTab({
   const runLinterCheck = async (customText?: string) => {
     const targetText = customText ?? linterText;
     setLintLoading(true);
+    setLinterScanning(true);
     try {
       const res = await lintNarrative(deal.deal_id, targetText);
       setLintResult(res);
       setLinterRunKey((k) => k + 1);
+      if (res.passed) {
+        playGlassTap();
+      } else {
+        playScanTick();
+      }
+      window.setTimeout(() => setLinterScanning(false), 450);
       pushToast({
         tone: res.passed ? "success" : "error",
         title: res.passed
@@ -251,6 +260,7 @@ export function DeliverablesAuditTab({
           : res.violations[0],
       });
     } catch (err) {
+      setLinterScanning(false);
       pushToast({
         tone: "error",
         title: "Linter check failed",
@@ -268,6 +278,7 @@ export function DeliverablesAuditTab({
       setAuditVerify(res);
       setChainPulseKey((k) => k + 1);
       setAuditExpanded(true);
+      if (res.valid) playVerifyChord();
       pushToast({
         tone: res.valid ? "success" : "error",
         title: res.valid
@@ -367,9 +378,10 @@ export function DeliverablesAuditTab({
   ];
 
   return (
-    <div className="space-y-10">
-      {/* TOP EXPORT RAIL — Single-row hairline download bar */}
-      <div className="border-b desk-border pb-4 flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-6">
+      {/* TOP EXPORT RAIL — Frosted-Glass 4-Artifact Bar */}
+      <SpotlightGlass className="rounded-2xl px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
           <button
             type="button"
@@ -457,12 +469,13 @@ export function DeliverablesAuditTab({
         <span className="text-xs font-num ink-muted">
           v{deal.calc_version} · {deal.audit_summary.event_count} audit events
         </span>
-      </div>
+        </div>
+      </SpotlightGlass>
 
-      {/* UNIFIED 12-COLUMN EDITORIAL IC STUDIO (Cols 1-2 Rail · 3-8 Reader · 9-12 Governance) */}
-      <SpotlightSurface
+      {/* UNIFIED 12-COLUMN FROSTED GLASS IC STUDIO (Cols 1-2 Rail · 3-8 Reader · 9-12 Governance) */}
+      <SpotlightGlass
         id="section-ic-studio"
-        className="border-y desk-border desk-surface rounded-md overflow-hidden scroll-mt-16"
+        className="rounded-2xl overflow-hidden scroll-mt-20"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-[var(--vd-hairline)] min-h-[460px]">
           {/* Cols 1–2: Clean 01–10 Section Index Rail */}
@@ -702,16 +715,16 @@ export function DeliverablesAuditTab({
                 aria-label="Narrative text to lint"
                 value={linterText}
                 onChange={(e) => setLinterText(e.target.value)}
-                className="w-full rounded-md desk-input p-2.5 font-mono text-xs leading-relaxed"
+                className="w-full rounded-lg desk-input p-2.5 font-mono text-xs leading-relaxed"
               />
 
               <button
                 type="button"
                 disabled={lintLoading || !linterText.trim()}
                 onClick={() => runLinterCheck()}
-                className="btn-primary w-full rounded-md py-2 text-xs font-medium"
+                className="btn-primary w-full rounded-full py-2 text-xs font-semibold"
               >
-                {lintLoading ? "Scanning…" : "Run linter check"}
+                {lintLoading ? "Laser Scanning…" : "Run Linter Check"}
               </button>
 
               {lintResult && (
@@ -730,40 +743,100 @@ export function DeliverablesAuditTab({
                       }
                       transition={{ duration: 0.32, ease: "easeOut" }}
                       className={cn(
-                        "inline-block font-medium",
+                        "inline-block font-mono text-[11px] font-semibold",
                         lintResult.passed ? "tone-sage" : "tone-vermilion"
                       )}
                     >
-                      {lintResult.passed ? "PASS" : "FAIL"} ({lintResult.offending_tokens.length} flagged)
+                      {lintResult.passed
+                        ? "PASS · VERIFIED"
+                        : `BLOCKED · ${lintResult.offending_tokens.length} VIOLATIONS`}
                     </motion.span>
                     <span className="font-num ink-muted">
-                      {lintResult.allowed_count} allowed tokens
+                      {lintResult.allowed_count} allowed
                     </span>
                   </div>
-                  <div className="desk-sunk rounded-md border desk-border p-2.5 font-mono leading-relaxed">
+                  <div className="relative overflow-hidden rounded-lg border desk-border bg-[#040814]/70 p-2.5 font-mono leading-relaxed">
+                    {linterScanning && !prefersReduced && (
+                      <motion.div
+                        key={`lint-laser-${linterRunKey}`}
+                        aria-hidden="true"
+                        initial={{ top: "0%", opacity: 0.95 }}
+                        animate={{ top: "100%", opacity: [0.95, 1, 0] }}
+                        transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
+                        className="pointer-events-none absolute inset-x-0 z-10 h-[2px] bg-[#F43F5E] shadow-[0_0_16px_rgba(244,63,94,0.95)]"
+                      />
+                    )}
                     {renderHighlightedLinterText(linterText, lintResult, linterRunKey, prefersReduced)}
                   </div>
                 </div>
               )}
             </div>
 
-            {/* SHA-256 Audit Chain Verification */}
+            {/* Animated Node-by-Node SHA-256 Cryptographic Block Chain */}
             <div className="p-5 space-y-3 flex-1">
               <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-sm font-medium ink">SHA-256 audit chain</h3>
+                <h3 className="text-sm font-semibold ink">SHA-256 Audit Chain</h3>
                 {auditVerify && (
                   <motion.span
                     key={`verify-label-${chainPulseKey}`}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    transition={{ duration: 0.25, delay: prefersReduced ? 0 : 0.3 }}
+                    transition={{ duration: 0.28, delay: prefersReduced ? 0 : 0.4 }}
                     className={cn(
-                      "text-xs font-medium",
+                      "font-mono text-[10px] font-semibold",
                       auditVerify.valid ? "tone-sage" : "tone-vermilion"
                     )}
                   >
-                    {auditVerify.valid ? "Verified · SHA-256 Intact" : "Mismatch"}
+                    {auditVerify.valid ? "SHA-256 CHAIN VERIFIED" : "MISMATCH"}
                   </motion.span>
+                )}
+              </div>
+
+              {/* Visual node-by-node horizontal chain cascade */}
+              <div
+                data-chain-cascade="true"
+                className="flex items-center gap-1 overflow-x-auto no-scrollbar py-1"
+              >
+                {["GEN", ...eventsToRender.slice(-4).map((e) => `E${e.seq_no}`)].map(
+                  (nodeLabel, idx, arr) => {
+                    const isVerified = Boolean(auditVerify?.valid);
+                    return (
+                      <React.Fragment key={`${nodeLabel}-${chainPulseKey}`}>
+                        <motion.span
+                          initial={isVerified && !prefersReduced ? { scale: 0.85, opacity: 0.4 } : false}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{
+                            duration: 0.22,
+                            delay: isVerified && !prefersReduced ? idx * 0.11 : 0,
+                            ease: EASE_OUT_EXPO,
+                          }}
+                          className={cn(
+                            "rounded-md border px-2 py-1 font-mono text-[10px] font-semibold whitespace-nowrap shrink-0 transition-colors",
+                            isVerified
+                              ? "border-[var(--vd-sage-border)] bg-[var(--vd-sage-soft)] tone-sage shadow-[0_0_12px_-4px_rgba(52,211,153,0.7)]"
+                              : "desk-border bg-white/[0.04] ink-muted"
+                          )}
+                        >
+                          {nodeLabel}
+                        </motion.span>
+                        {idx < arr.length - 1 && (
+                          <motion.span
+                            initial={isVerified && !prefersReduced ? { scaleX: 0 } : false}
+                            animate={{ scaleX: 1 }}
+                            transition={{
+                              duration: 0.18,
+                              delay: isVerified && !prefersReduced ? idx * 0.11 + 0.05 : 0,
+                              ease: EASE_OUT_EXPO,
+                            }}
+                            className={cn(
+                              "h-[2px] w-4 flex-1 min-w-[10px] origin-left rounded-full",
+                              isVerified ? "bg-[var(--vd-sage)]" : "bg-white/[0.12]"
+                            )}
+                          />
+                        )}
+                      </React.Fragment>
+                    );
+                  }
                 )}
               </div>
 
@@ -844,10 +917,14 @@ export function DeliverablesAuditTab({
             </div>
           </div>
         </div>
-      </SpotlightSurface>
+      </SpotlightGlass>
 
       {/* OFFICIAL 7-WEIGHT RUBRIC & EXECUTED BENCHMARK */}
-      <section id="section-benchmark" className="space-y-8 scroll-mt-16">
+      <SpotlightGlass
+        id="section-benchmark"
+        className="rounded-2xl p-6 lg:p-7 scroll-mt-20"
+      >
+        <div className="space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b desk-border pb-4">
           <div className="min-w-0 max-w-3xl space-y-1">
             <div className="flex flex-wrap items-center gap-3">
@@ -1101,7 +1178,8 @@ export function DeliverablesAuditTab({
             </div>
           </div>
         )}
-      </section>
+        </div>
+      </SpotlightGlass>
     </div>
   );
 }
