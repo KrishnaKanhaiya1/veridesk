@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { AnimatedNumber } from "@/components/common/AnimatedNumber";
+import { motion, useReducedMotion } from "framer-motion";
+import { OdometerValue } from "@/components/motion/OdometerValue";
 import { cn, deriveLiveExposure, formatIndianInt } from "@/lib/utils";
 import { DealState } from "@/types/veridesk";
 
@@ -15,11 +16,19 @@ interface HeadroomGaugeProps {
 const SCALE_MAX = 115;
 const TICKS = [0, 50, 85, 100];
 
+const SPRING_CRISP = {
+  type: "spring" as const,
+  stiffness: 320,
+  damping: 32,
+  mass: 0.9,
+};
+
 export function HeadroomGauge({
   deal,
   previewBidCr,
   previewPriceHigh,
 }: HeadroomGaugeProps) {
+  const prefersReduced = useReducedMotion();
   const snap = deriveLiveExposure(deal, previewBidCr, previewPriceHigh);
   const fillPct = Math.min(100, Math.max(0, (snap.primaryUtilPct / SCALE_MAX) * 100));
   const pipelineWidthPct = Math.min(
@@ -27,6 +36,7 @@ export function HeadroomGauge({
     Math.max(0, (snap.pipelinePct / SCALE_MAX) * 100)
   );
   const limitNotchPct = (100 / SCALE_MAX) * 100;
+  const breachWidthPct = snap.isBreach ? Math.max(0, fillPct - limitNotchPct) : 0;
 
   const statusColor = snap.isBreach
     ? "var(--vd-vermilion)"
@@ -40,12 +50,15 @@ export function HeadroomGauge({
       ? "Near ceiling"
       : "Within limit";
 
+  const springTx = prefersReduced ? { duration: 0 } : SPRING_CRISP;
+
   return (
     <div
       data-headroom-gauge="true"
+      data-breach-active={snap.isBreach ? "true" : "false"}
       className="flex flex-col justify-between gap-6 h-full"
     >
-      {/* Sculptural Focal Readout */}
+      {/* Sculptural Focal Readout with Vertical Digit-Slot Odometer */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="ink-muted">
@@ -64,7 +77,10 @@ export function HeadroomGauge({
             )}
           >
             <span
-              className="h-1.5 w-1.5 rounded-full"
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                snap.isBreach && "vd-pulse-dot"
+              )}
               style={{ backgroundColor: statusColor }}
             />
             {statusLabel}
@@ -82,7 +98,7 @@ export function HeadroomGauge({
                   : "ink"
             )}
           >
-            {snap.primaryUtilPct.toFixed(2)}%
+            <OdometerValue value={`${snap.primaryUtilPct.toFixed(2)}%`} />
           </div>
 
           <div className="text-right text-xs font-num space-y-0.5">
@@ -93,15 +109,17 @@ export function HeadroomGauge({
               )}
             >
               {snap.isBreach ? (
-                <>Over limit by ₹{Math.abs(snap.primaryHeadroomCr).toFixed(2)} Cr</>
+                <>
+                  Over limit by{" "}
+                  <OdometerValue
+                    value={`₹${Math.abs(snap.primaryHeadroomCr).toFixed(2)} Cr`}
+                  />
+                </>
               ) : (
                 <>
                   Headroom{" "}
-                  <AnimatedNumber
-                    value={snap.primaryHeadroomCr}
-                    decimals={2}
-                    prefix="₹"
-                    suffix=" Cr"
+                  <OdometerValue
+                    value={`₹${snap.primaryHeadroomCr.toFixed(2)} Cr`}
                   />
                 </>
               )}
@@ -117,9 +135,9 @@ export function HeadroomGauge({
         </div>
       </div>
 
-      {/* Precision Architectural Headroom Ruler (zero neon LED blocks) */}
+      {/* Precision Architectural Headroom Ruler + Live Sliding Vertical Needle */}
       <div className="space-y-2">
-        <div className="relative pt-5 pb-4">
+        <div className="relative pt-6 pb-4">
           {/* 100% Limit Notch Label */}
           <div
             className="absolute top-0 -translate-x-1/2 text-xs font-mono tone-vermilion whitespace-nowrap"
@@ -129,30 +147,64 @@ export function HeadroomGauge({
           </div>
 
           {/* Ruler Track */}
-          <div className="relative h-2.5 w-full bg-[var(--vd-hairline)] overflow-visible">
+          <div className="relative h-3 w-full bg-[var(--vd-hairline)] overflow-visible">
             {/* Existing pipeline base */}
-            <div
+            <motion.div
               className="absolute inset-y-0 left-0 opacity-60"
-              style={{
-                width: `${pipelineWidthPct}%`,
-                backgroundColor: "var(--vd-steel)",
-              }}
+              initial={false}
+              animate={{ width: `${pipelineWidthPct}%` }}
+              transition={springTx}
+              style={{ backgroundColor: "var(--vd-steel)" }}
             />
             {/* Proposed bid increment */}
-            <div
+            <motion.div
               className="absolute inset-y-0"
-              style={{
+              initial={false}
+              animate={{
                 left: `${pipelineWidthPct}%`,
                 width: `${Math.max(0, fillPct - pipelineWidthPct)}%`,
                 backgroundColor: statusColor,
               }}
+              transition={springTx}
             />
+
+            {/* Animated Diagonal Vermilion Breach Hatch past 100% notch */}
+            {breachWidthPct > 0 && (
+              <motion.div
+                aria-hidden="true"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, width: `${breachWidthPct}%` }}
+                transition={springTx}
+                className="absolute inset-y-0 vd-breach-hatch"
+                style={{ left: `${limitNotchPct}%` }}
+              />
+            )}
+
             {/* Sharp vertical 100% notch */}
             <div
               aria-hidden="true"
               className="absolute -top-1.5 -bottom-1.5 w-[1.5px] bg-[var(--vd-vermilion)]"
               style={{ left: `${limitNotchPct}%` }}
             />
+
+            {/* Sliding Precision Vertical Indicator Needle */}
+            <motion.div
+              aria-hidden="true"
+              data-ruler-needle="true"
+              initial={false}
+              animate={{ left: `${fillPct}%` }}
+              transition={springTx}
+              className="pointer-events-none absolute -top-2.5 -bottom-2 -translate-x-1/2 flex flex-col items-center"
+            >
+              <span
+                className="h-0 w-0 border-l-[4px] border-r-[4px] border-t-[5px] border-l-transparent border-r-transparent"
+                style={{ borderTopColor: statusColor }}
+              />
+              <span
+                className="w-[1.5px] flex-1"
+                style={{ backgroundColor: statusColor }}
+              />
+            </motion.div>
           </div>
 
           {/* Calibrated Tick Marks */}
@@ -185,10 +237,16 @@ export function HeadroomGauge({
             <span className="h-2 w-3" style={{ backgroundColor: statusColor }} />
             Proposed bid
           </span>
+          {snap.isBreach && (
+            <span className="inline-flex items-center gap-1.5 tone-vermilion">
+              <span className="h-2 w-3 vd-breach-hatch" />
+              Over limit hatch
+            </span>
+          )}
         </div>
       </div>
 
-      {/* 4 Unboxed Hairline Sub-Metrics (all live-updating) */}
+      {/* 4 Unboxed Hairline Sub-Metrics powered by OdometerValue */}
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t desk-border pt-4 text-xs">
         <div>
           <span className="ink-muted block">RBI direct 20%</span>
@@ -199,7 +257,9 @@ export function HeadroomGauge({
               snap.rbiHeadroomCr < 0 ? "tone-vermilion" : "ink"
             )}
           >
-            {snap.rbiUtilPct.toFixed(1)}% · ₹{snap.rbiHeadroomCr.toFixed(1)} Cr
+            <OdometerValue
+              value={`${snap.rbiUtilPct.toFixed(1)}% · ₹${snap.rbiHeadroomCr.toFixed(1)} Cr`}
+            />
           </span>
         </div>
 
@@ -212,7 +272,9 @@ export function HeadroomGauge({
               snap.scripHeadroomCr < 0 ? "tone-vermilion" : "ink"
             )}
           >
-            {snap.scripUtilPct.toFixed(1)}% · ₹{snap.scripHeadroomCr.toFixed(1)} Cr
+            <OdometerValue
+              value={`${snap.scripUtilPct.toFixed(1)}% · ₹${snap.scripHeadroomCr.toFixed(1)} Cr`}
+            />
           </span>
         </div>
 
@@ -220,13 +282,10 @@ export function HeadroomGauge({
           <span className="ink-muted block">Bid lots &amp; stop-loss</span>
           <span
             data-live-metric="bid-lots"
-            className="mt-1 block text-sm font-num font-medium ink"
+            className="mt-1 inline-flex items-baseline gap-1.5 text-sm font-num font-medium ink"
           >
-            {formatIndianInt(snap.liveBidLots)}{" "}
-            <span
-              data-live-metric="stop-loss"
-              className="text-xs ink-muted ml-1"
-            >
+            <OdometerValue value={formatIndianInt(snap.liveBidLots)} />
+            <span data-live-metric="stop-loss" className="text-xs ink-muted">
               SL ₹{snap.liveStopLossPrice.toFixed(0)}
             </span>
           </span>
@@ -236,9 +295,9 @@ export function HeadroomGauge({
           <span className="ink-muted block">25x QIB allotment</span>
           <span
             data-live-metric="qib-25x"
-            className="mt-1 block text-sm font-num font-medium tone-brass"
+            className="mt-1 inline-flex items-baseline gap-1.5 text-sm font-num font-medium tone-brass"
           >
-            ₹{snap.live25xAllotCr.toFixed(2)} Cr{" "}
+            <OdometerValue value={`₹${snap.live25xAllotCr.toFixed(2)} Cr`} />
             <span className="text-xs ink-muted">
               ({snap.live25xHoldingPct.toFixed(2)}%)
             </span>

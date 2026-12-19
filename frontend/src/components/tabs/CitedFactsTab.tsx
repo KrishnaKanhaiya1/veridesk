@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Lock,
   Maximize2,
@@ -9,6 +9,7 @@ import {
   ShieldAlert,
   ZoomIn,
 } from "lucide-react";
+import { SpotlightSurface } from "@/components/motion/SpotlightSurface";
 import {
   ConfidenceBucketBadge,
   SlotStateBadge,
@@ -18,6 +19,14 @@ import { EvidenceCropDrawer } from "@/components/drawers/EvidenceCropDrawer";
 import { cropImageUrl } from "@/lib/api";
 import { cn, toNumber } from "@/lib/utils";
 import { DealState, ExtractedFieldRecord } from "@/types/veridesk";
+
+const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const SPRING_CRISP = {
+  type: "spring" as const,
+  stiffness: 320,
+  damping: 32,
+  mass: 0.9,
+};
 
 interface CitedFactsTabProps {
   deal: DealState;
@@ -60,6 +69,7 @@ export function CitedFactsTab({
   externalInspectSlotId,
   onClearExternalInspect,
 }: CitedFactsTabProps) {
+  const prefersReduced = useReducedMotion();
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("ALL");
   const [selectedSlotState, setSelectedSlotState] = useState<{
@@ -193,7 +203,7 @@ export function CitedFactsTab({
     : 0;
 
   return (
-    <div className="border-y desk-border desk-surface rounded-md overflow-hidden">
+    <SpotlightSurface className="border-y desk-border desk-surface rounded-md overflow-hidden">
       {/* ONE unified split-pane container (zero floating nested boxes) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-[var(--vd-hairline)]">
         {/* Left 7 Cols: Calibration bar + Search + Hairline Fact Ledger */}
@@ -274,13 +284,21 @@ export function CitedFactsTab({
                   data-slot-row={slot.slot_id}
                   onClick={() => handleSelectSlot(slot)}
                   className={cn(
-                    "w-full px-5 py-3.5 text-left flex items-center justify-between gap-4 row-hover",
+                    "relative w-full px-5 py-3.5 text-left flex items-center justify-between gap-4 row-hover",
                     isActive && "bg-[var(--vd-surface-hover)]",
                     (slot.state === "CONFLICT" || slot.state === "NOT_FOUND") &&
                       !isActive &&
                       "bg-[var(--vd-vermilion-soft)]"
                   )}
                 >
+                  {isActive && (
+                    <motion.span
+                      layoutId="active-fact-rail"
+                      transition={SPRING_CRISP}
+                      aria-hidden="true"
+                      className="absolute left-0 top-0 bottom-0 w-[2.5px] bg-[var(--vd-brass)]"
+                    />
+                  )}
                   <div className="min-w-0 flex-1 flex items-start gap-2.5">
                     <span
                       aria-hidden="true"
@@ -352,10 +370,10 @@ export function CitedFactsTab({
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeSlot.slot_id}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.985 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.99 }}
+                  transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
                   className="space-y-5"
                 >
                   {/* Header */}
@@ -417,7 +435,26 @@ export function CitedFactsTab({
                       </div>
                     </div>
 
-                    <div className="overflow-auto max-h-[300px] rounded-md border desk-border bg-[#07080A] p-2.5">
+                    <div className="relative overflow-auto max-h-[300px] rounded-md border desk-border bg-[#07080A] p-2.5">
+                      {!prefersReduced && imgSrc && !imgError && activeSlot.source_tier !== "T4" && !activeSlot.role_masked && (
+                        <motion.div
+                          key={`scan-${activeSlot.slot_id}`}
+                          aria-hidden="true"
+                          initial={{ top: "0%", opacity: 0.95 }}
+                          animate={{ top: "100%", opacity: [0.95, 1, 0] }}
+                          transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+                          className="pointer-events-none absolute inset-x-0 z-10 h-12 -translate-y-full"
+                        >
+                          <div
+                            className="h-full w-full"
+                            style={{
+                              background:
+                                "linear-gradient(to top, rgba(201, 154, 91, 0.28), rgba(201, 154, 91, 0.04) 55%, transparent)",
+                            }}
+                          />
+                          <div className="h-[1.5px] w-full bg-[#C99A5B]" />
+                        </motion.div>
+                      )}
                       {activeSlot.source_tier === "T4" || activeSlot.role_masked ? (
                         <div className="py-10 text-center space-y-1.5">
                           <Lock className="mx-auto h-5 w-5 tone-vermilion stroke-[1.5]" />
@@ -430,16 +467,15 @@ export function CitedFactsTab({
                         </div>
                       ) : imgSrc && !imgError ? (
                         <div className="overflow-auto">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
+                          <motion.img
                             data-xray-crop-img="true"
                             src={imgSrc}
                             alt={`Archival crop for ${activeSlot.slot_id}`}
                             onError={() => setFailedUri(imgSrc)}
-                            style={{
-                              width: `${zoom * 100}%`,
-                              maxWidth: "none",
-                            }}
+                            initial={false}
+                            animate={{ width: `${zoom * 100}%` }}
+                            transition={prefersReduced ? { duration: 0 } : SPRING_CRISP}
+                            style={{ maxWidth: "none" }}
                             className="block h-auto"
                           />
                         </div>
@@ -519,6 +555,6 @@ export function CitedFactsTab({
           onClearExternalInspect?.();
         }}
       />
-    </div>
+    </SpotlightSurface>
   );
 }

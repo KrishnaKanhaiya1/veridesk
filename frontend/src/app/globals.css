@@ -52,6 +52,7 @@
   --vd-scrollbar: rgba(242, 240, 234, 0.16);
   --vd-scrollbar-hover: rgba(242, 240, 234, 0.3);
   --vd-focus-ring: rgba(201, 154, 91, 0.55);
+  --vd-spotlight-tint: rgba(242, 240, 234, 0.055);
   --vd-shadow-float: 0 18px 44px -16px rgba(0, 0, 0, 0.72);
 }
 
@@ -97,6 +98,7 @@ html.theme-light {
   --vd-scrollbar: rgba(20, 22, 27, 0.2);
   --vd-scrollbar-hover: rgba(20, 22, 27, 0.36);
   --vd-focus-ring: rgba(155, 111, 51, 0.5);
+  --vd-spotlight-tint: rgba(155, 111, 51, 0.055);
   --vd-shadow-float: 0 18px 40px -18px rgba(20, 22, 27, 0.2);
 }
 
@@ -249,6 +251,40 @@ html.theme-light {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--vd-scrollbar-hover);
 }
+/* Tactile keyframes for scan-beam, pulse dot, and breach hatch */
+@keyframes vd-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.38); }
+}
+
+.vd-pulse-dot {
+  animation: vd-pulse-dot 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes vd-hatch-drift {
+  from { background-position: 0 0; }
+  to { background-position: 16px 0; }
+}
+
+.vd-breach-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(217, 75, 87, 0.42) 0px,
+    rgba(217, 75, 87, 0.42) 3px,
+    rgba(217, 75, 87, 0.14) 3px,
+    rgba(217, 75, 87, 0.14) 8px
+  );
+  background-size: 16px 16px;
+  animation: vd-hatch-drift 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-pulse-dot,
+  .vd-breach-hatch {
+    animation: none;
+  }
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

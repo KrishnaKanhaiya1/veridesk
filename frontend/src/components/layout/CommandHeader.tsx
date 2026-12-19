@@ -7,14 +7,37 @@ import {
   Compass,
   Moon,
   Plus,
+  RotateCcw,
   Search,
   ShieldCheck,
   Sun,
 } from "lucide-react";
-import { AnimatedNumber } from "@/components/common/AnimatedNumber";
+import { OdometerValue } from "@/components/motion/OdometerValue";
+import { SpotlightSurface } from "@/components/motion/SpotlightSurface";
 import { PipelineStepper } from "@/components/layout/PipelineStepper";
 import { cn, getConclusionGateLabel, toNumber } from "@/lib/utils";
 import { DealState, DemoProfile, TabKey, UserRole } from "@/types/veridesk";
+
+const SPRING_CRISP = {
+  type: "spring" as const,
+  stiffness: 320,
+  damping: 32,
+  mass: 0.9,
+};
+
+function formatInrCrValue(val: number, decimals = 2): string {
+  const absFormatted = new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(Math.abs(val));
+  return `${val < 0 ? "−" : ""}₹${absFormatted} Cr`;
+}
+
+function formatIntValue(val: number): string {
+  return new Intl.NumberFormat("en-IN", {
+    maximumFractionDigits: 0,
+  }).format(val);
+}
 
 interface CommandHeaderProps {
   deal: DealState;
@@ -30,6 +53,7 @@ interface CommandHeaderProps {
   onToggleTheme: () => void;
   onOpenPalette: () => void;
   onOpenTour: () => void;
+  onReplayIntro: () => void;
   tourOpen: boolean;
 }
 
@@ -83,6 +107,7 @@ export function CommandHeader({
   onToggleTheme,
   onOpenPalette,
   onOpenTour,
+  onReplayIntro,
   tourOpen,
 }: CommandHeaderProps) {
   const [pipelineOpen, setPipelineOpen] = useState(false);
@@ -203,15 +228,22 @@ export function CommandHeader({
                     key={p.id}
                     type="button"
                     disabled={loading}
+                    data-preset-pill={p.id}
+                    data-preset-active={selected ? "true" : "false"}
                     onClick={() => onSelectProfile(p.id)}
                     className={cn(
-                      "rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150",
-                      selected
-                        ? "bg-[var(--vd-surface-hover)] ink"
-                        : "ink-muted hover:ink hover:bg-[var(--vd-surface-hover)]"
+                      "relative rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150",
+                      selected ? "ink" : "ink-muted hover:ink"
                     )}
                   >
-                    {p.label}
+                    {selected && (
+                      <motion.span
+                        layoutId="activeDealPill"
+                        transition={SPRING_CRISP}
+                        className="absolute inset-0 rounded-md bg-[var(--vd-surface-hover)] border border-[var(--vd-hairline-strong)]"
+                      />
+                    )}
+                    <span className="relative z-[1]">{p.label}</span>
                   </button>
                 );
               })}
@@ -236,7 +268,7 @@ export function CommandHeader({
             type="button"
             data-command-trigger="true"
             onClick={onOpenPalette}
-            className="hidden md:flex items-center justify-between gap-2 w-[224px] lg:w-[250px] xl:w-[280px] h-8 rounded-md border desk-border desk-sunk px-3 text-xs ink-muted hover:ink hover:border-[var(--vd-hairline-strong)] transition-colors duration-150 shrink"
+            className="hidden md:flex items-center justify-between gap-2 w-[196px] lg:w-[218px] xl:w-[258px] h-8 rounded-md border desk-border desk-sunk px-2.5 text-xs ink-muted hover:ink hover:border-[var(--vd-hairline-strong)] transition-colors duration-150 shrink"
           >
             <span className="inline-flex items-center gap-2 min-w-0 truncate">
               <Search className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
@@ -301,8 +333,19 @@ export function CommandHeader({
 
             <button
               type="button"
+              data-replay-intro="true"
+              onClick={onReplayIntro}
+              title="Replay intro"
+              aria-label="Replay intro"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border desk-border ink-muted hover:ink hover:bg-[var(--vd-surface-hover)] transition-colors duration-150 shrink-0"
+            >
+              <RotateCcw className="h-3.5 w-3.5 stroke-[1.5]" />
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenTour}
-              title="Toggle walkthrough"
+              title="Live demo & walkthrough"
               aria-label="Toggle guided tour"
               className={cn(
                 "inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors duration-150 shrink-0",
@@ -370,59 +413,61 @@ export function CommandHeader({
             )}
           </div>
 
-          {/* 4 Unboxed Focal Figures separated ONLY by 1px vertical hairlines */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 sm:divide-x divide-[var(--vd-hairline)] gap-y-4 sm:gap-y-0 shrink-0">
-            <div className="sm:pr-6">
-              <div className="text-xl xl:text-[23px] font-medium font-num ink whitespace-nowrap leading-tight">
-                {netIssueCr > 0 ? (
-                  <AnimatedNumber value={netIssueCr} decimals={2} prefix="₹" suffix=" Cr" />
-                ) : (
-                  <span className="tone-vermilion">Blocked</span>
-                )}
+          {/* 4 Unboxed Focal Figures wrapped in tactile SpotlightSurface */}
+          <SpotlightSurface className="rounded-md px-3 py-2 -mx-3 sm:mx-0 shrink-0">
+            <div className="grid grid-cols-2 sm:grid-cols-4 sm:divide-x divide-[var(--vd-hairline)] gap-y-4 sm:gap-y-0">
+              <div className="sm:pr-6">
+                <div className="text-xl xl:text-[23px] font-medium font-num ink whitespace-nowrap leading-tight">
+                  {netIssueCr > 0 ? (
+                    <OdometerValue value={formatInrCrValue(netIssueCr)} />
+                  ) : (
+                    <span className="tone-vermilion">Blocked</span>
+                  )}
+                </div>
+                <div className="mt-1 text-xs ink-muted whitespace-nowrap">
+                  Net issue size
+                </div>
               </div>
-              <div className="mt-1 text-xs ink-muted whitespace-nowrap">
-                Net issue size
-              </div>
-            </div>
 
-            <div className="sm:px-6">
-              <div className="text-xl xl:text-[23px] font-medium font-num ink whitespace-nowrap leading-tight">
-                {mcapCr > 0 ? (
-                  <AnimatedNumber value={mcapCr} decimals={2} prefix="₹" suffix=" Cr" />
-                ) : (
-                  <span className="tone-vermilion">Blocked</span>
-                )}
+              <div className="sm:px-6">
+                <div className="text-xl xl:text-[23px] font-medium font-num ink whitespace-nowrap leading-tight">
+                  {mcapCr > 0 ? (
+                    <OdometerValue value={formatInrCrValue(mcapCr)} />
+                  ) : (
+                    <span className="tone-vermilion">Blocked</span>
+                  )}
+                </div>
+                <div className="mt-1 text-xs ink-muted whitespace-nowrap">
+                  Post-issue market cap
+                </div>
               </div>
-              <div className="mt-1 text-xs ink-muted whitespace-nowrap">
-                Post-issue market cap
-              </div>
-            </div>
 
-            <div className="sm:px-6">
-              <div
-                className={cn(
-                  "text-xl xl:text-[23px] font-medium font-num whitespace-nowrap leading-tight",
-                  isBreached ? "tone-vermilion" : "ink"
-                )}
-              >
-                <AnimatedNumber value={headroomCr} decimals={2} prefix="₹" suffix=" Cr" />
+              <div className="sm:px-6">
+                <div
+                  className={cn(
+                    "text-xl xl:text-[23px] font-medium font-num whitespace-nowrap leading-tight",
+                    isBreached ? "tone-vermilion" : "ink"
+                  )}
+                >
+                  <OdometerValue value={formatInrCrValue(headroomCr)} />
+                </div>
+                <div className="mt-1 text-xs ink-muted whitespace-nowrap">
+                  {deal.deal_profile === "SME"
+                    ? "SME headroom"
+                    : "Mainboard headroom"}
+                </div>
               </div>
-              <div className="mt-1 text-xs ink-muted whitespace-nowrap">
-                {deal.deal_profile === "SME"
-                  ? "SME headroom"
-                  : "Mainboard headroom"}
-              </div>
-            </div>
 
-            <div className="sm:pl-6">
-              <div className="text-xl xl:text-[23px] font-medium font-num ink whitespace-nowrap leading-tight">
-                <AnimatedNumber value={formulaCount} decimals={0} />
-              </div>
-              <div className="mt-1 text-xs ink-muted whitespace-nowrap">
-                Live Excel formulas
+              <div className="sm:pl-6">
+                <div className="text-xl xl:text-[23px] font-medium font-num ink whitespace-nowrap leading-tight">
+                  <OdometerValue value={formatIntValue(formulaCount)} />
+                </div>
+                <div className="mt-1 text-xs ink-muted whitespace-nowrap">
+                  Live Excel formulas
+                </div>
               </div>
             </div>
-          </div>
+          </SpotlightSurface>
         </div>
 
         {/* Crisp Horizontal Underline 5-Tab Nav + Clickable Pipeline Summary */}
@@ -462,7 +507,7 @@ export function CommandHeader({
                   {isActive && (
                     <motion.span
                       layoutId="editorialTabRule"
-                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      transition={SPRING_CRISP}
                       className="absolute inset-x-0 bottom-[-1px] h-[1.5px] bg-[var(--vd-brass)]"
                     />
                   )}

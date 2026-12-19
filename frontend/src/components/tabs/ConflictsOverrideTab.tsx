@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
   Lock,
 } from "lucide-react";
+
+const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 import { SlotStateBadge, TierBadge } from "@/components/common/StatusBadges";
 import { useToast } from "@/components/common/ToastProvider";
 import { injectConflict, resolveConflict } from "@/lib/api";
@@ -81,9 +83,10 @@ function ConflictRow({
   return (
     <motion.article
       layout
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, overflow: "hidden" }}
+      transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
       className="py-6 space-y-4"
     >
       {/* Quiet Incident Header */}
@@ -317,6 +320,7 @@ export function ConflictsOverrideTab({
   role,
   onDealUpdated,
 }: ConflictsOverrideTabProps) {
+  const prefersReduced = useReducedMotion();
   const { pushToast } = useToast();
   const [busy, setBusy] = useState(false);
 
@@ -497,13 +501,19 @@ export function ConflictsOverrideTab({
       </div>
 
       {/* Missing / Redacted Critical Slots */}
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {missingCriticalSlots.map((slot) => (
           <motion.div
             key={slot.slot_id}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            layout
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={
+              prefersReduced
+                ? { opacity: 0 }
+                : { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, overflow: "hidden" }
+            }
+            transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
             className="border-t-2 border-t-[var(--vd-vermilion)] border-b desk-border py-5 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -555,17 +565,19 @@ export function ConflictsOverrideTab({
       {/* Conflicts Feed */}
       {deal.conflicts.length > 0 ? (
         <div className="divide-y divide-[var(--vd-hairline)] border-b desk-border">
-          {[...deal.conflicts]
-            .sort((a, b) => Number(b.is_blocking) - Number(a.is_blocking))
-            .map((cf) => (
-              <ConflictRow
-                key={cf.conflict_id}
-                conflict={cf}
-                canResolve={canResolve}
-                busy={busy}
-                onResolve={handleResolveConflict}
-              />
-            ))}
+          <AnimatePresence initial={false}>
+            {[...deal.conflicts]
+              .sort((a, b) => Number(b.is_blocking) - Number(a.is_blocking))
+              .map((cf) => (
+                <ConflictRow
+                  key={cf.conflict_id}
+                  conflict={cf}
+                  canResolve={canResolve}
+                  busy={busy}
+                  onResolve={handleResolveConflict}
+                />
+              ))}
+          </AnimatePresence>
         </div>
       ) : (
         <div className="py-16 text-center space-y-2 border-b desk-border">

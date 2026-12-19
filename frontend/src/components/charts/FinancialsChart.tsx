@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useSyncExternalStore } from "react";
+import React, { useState, useSyncExternalStore } from "react";
+import { useReducedMotion } from "framer-motion";
 import {
   Bar,
   BarChart,
@@ -28,6 +29,8 @@ export function FinancialsChart({
   series,
   theme = "obsidian",
 }: FinancialsChartProps) {
+  const prefersReduced = useReducedMotion();
+  const [hoveredPeriod, setHoveredPeriod] = useState<string | null>(null);
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -104,7 +107,7 @@ export function FinancialsChart({
           {hasStubLoss && (
             <span className="inline-flex items-center gap-1.5 tone-vermilion">
               <span
-                className="h-2 w-2 rounded-xs"
+                className="h-2 w-2 rounded-full vd-pulse-dot"
                 style={{ backgroundColor: lossColor }}
               />
               Loss stub
@@ -120,12 +123,18 @@ export function FinancialsChart({
             <BarChart
               data={chartData}
               margin={{
-                top: 22,
+                top: 24,
                 right: 12,
-                left: -6,
+                left: 4,
                 bottom: minPat < 0 ? 8 : 4,
               }}
               barGap={5}
+              onMouseMove={(state) => {
+                if (state && typeof state.activeLabel === "string") {
+                  setHoveredPeriod(state.activeLabel);
+                }
+              }}
+              onMouseLeave={() => setHoveredPeriod(null)}
             >
               <CartesianGrid
                 strokeDasharray="2 4"
@@ -193,19 +202,36 @@ export function FinancialsChart({
                 fill={revColor}
                 radius={[2, 2, 0, 0]}
                 maxBarSize={32}
-                isAnimationActive={false}
-              />
+                isAnimationActive={!prefersReduced}
+                animationDuration={650}
+                animationEasing="ease-out"
+              >
+                {chartData.map((entry, idx) => (
+                  <Cell
+                    key={`rev-${idx}`}
+                    fill={revColor}
+                    fillOpacity={
+                      hoveredPeriod && hoveredPeriod !== entry.period ? 0.3 : 1
+                    }
+                  />
+                ))}
+              </Bar>
               <Bar
                 dataKey="ebitda"
                 name="EBITDA"
                 radius={[2, 2, 0, 0]}
                 maxBarSize={32}
-                isAnimationActive={false}
+                isAnimationActive={!prefersReduced}
+                animationDuration={650}
+                animationEasing="ease-out"
               >
                 {chartData.map((entry, idx) => (
                   <Cell
                     key={`eb-${idx}`}
                     fill={entry.ebitda < 0 ? lossColor : ebitdaColor}
+                    fillOpacity={
+                      hoveredPeriod && hoveredPeriod !== entry.period ? 0.3 : 1
+                    }
                   />
                 ))}
               </Bar>
@@ -214,12 +240,17 @@ export function FinancialsChart({
                 name="PAT"
                 radius={[2, 2, 0, 0]}
                 maxBarSize={32}
-                isAnimationActive={false}
+                isAnimationActive={!prefersReduced}
+                animationDuration={650}
+                animationEasing="ease-out"
               >
                 {chartData.map((entry, idx) => (
                   <Cell
                     key={`pat-${idx}`}
                     fill={entry.pat < 0 ? lossColor : patColor}
+                    fillOpacity={
+                      hoveredPeriod && hoveredPeriod !== entry.period ? 0.3 : 1
+                    }
                   />
                 ))}
                 <LabelList
@@ -233,6 +264,7 @@ export function FinancialsChart({
                     const h = Number(props.height ?? 0);
                     const cx = x + w / 2;
                     const topY = Math.min(y, y + h);
+                    const labelY = Math.max(14, topY - 28);
                     return (
                       <g>
                         <line
@@ -243,9 +275,24 @@ export function FinancialsChart({
                           stroke={lossColor}
                           strokeWidth={1}
                         />
+                        <circle
+                          cx={cx - 42}
+                          cy={labelY - 4}
+                          r={3}
+                          fill={lossColor}
+                        >
+                          {!prefersReduced && (
+                            <animate
+                              attributeName="opacity"
+                              values="1;0.35;1"
+                              dur="1.8s"
+                              repeatCount="indefinite"
+                            />
+                          )}
+                        </circle>
                         <text
-                          x={cx}
-                          y={Math.max(14, topY - 28)}
+                          x={cx + 2}
+                          y={labelY}
                           textAnchor="middle"
                           fill={lossColor}
                           fontSize={12}

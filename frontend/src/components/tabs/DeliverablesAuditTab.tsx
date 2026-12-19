@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ChevronDown,
   ChevronUp,
@@ -9,7 +9,16 @@ import {
   Lock,
   RefreshCw,
 } from "lucide-react";
+import { SpotlightSurface } from "@/components/motion/SpotlightSurface";
 import { useToast } from "@/components/common/ToastProvider";
+
+const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const SPRING_CRISP = {
+  type: "spring" as const,
+  stiffness: 320,
+  damping: 32,
+  mass: 0.9,
+};
 import {
   exportArtifactUrl,
   fetchDealState,
@@ -73,7 +82,9 @@ function cleanBracketTags(prose: string) {
 
 function renderHighlightedLinterText(
   text: string,
-  res: LintNarrativeResponse | null
+  res: LintNarrativeResponse | null,
+  runKey: number,
+  prefersReduced: boolean
 ) {
   if (!res || res.offending_tokens.length === 0) {
     return <span className="ink">{text}</span>;
@@ -86,14 +97,21 @@ function renderHighlightedLinterText(
       nodes.push(<span key={`t-${idx}`}>{text.slice(cursor, tok.start)}</span>);
     }
     nodes.push(
-      <mark
-        key={`m-${idx}`}
+      <motion.mark
+        key={`m-${runKey}-${idx}`}
         data-linter-token={tok.token}
         title={tok.reason}
-        className="rounded-sm bg-[var(--vd-vermilion-soft)] border border-[var(--vd-vermilion-border)] px-1 py-0 font-num font-semibold tone-vermilion"
+        initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 3, scale: 0.94 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={
+          prefersReduced
+            ? { duration: 0 }
+            : { duration: 0.24, delay: idx * 0.055, ease: EASE_OUT_EXPO }
+        }
+        className="inline-block rounded-sm bg-[var(--vd-vermilion-soft)] border border-[var(--vd-vermilion-border)] px-1 py-0 font-num font-semibold tone-vermilion"
       >
         {text.slice(tok.start, tok.end)}
-      </mark>
+      </motion.mark>
     );
     cursor = tok.end;
   });
@@ -108,7 +126,10 @@ export function DeliverablesAuditTab({
   role,
   onDealUpdated,
 }: DeliverablesAuditTabProps) {
+  const prefersReduced = useReducedMotion() ?? false;
   const { pushToast } = useToast();
+  const [linterRunKey, setLinterRunKey] = useState(0);
+  const [chainPulseKey, setChainPulseKey] = useState(0);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [attestedDealId, setAttestedDealId] = useState<string | null>(null);
   const [activeSectionIdx, setActiveSectionIdx] = useState<number>(1);
@@ -219,6 +240,7 @@ export function DeliverablesAuditTab({
     try {
       const res = await lintNarrative(deal.deal_id, targetText);
       setLintResult(res);
+      setLinterRunKey((k) => k + 1);
       pushToast({
         tone: res.passed ? "success" : "error",
         title: res.passed
@@ -244,6 +266,7 @@ export function DeliverablesAuditTab({
     try {
       const res = await verifyAuditChain(deal.deal_id);
       setAuditVerify(res);
+      setChainPulseKey((k) => k + 1);
       setAuditExpanded(true);
       pushToast({
         tone: res.valid ? "success" : "error",
@@ -437,7 +460,7 @@ export function DeliverablesAuditTab({
       </div>
 
       {/* UNIFIED 12-COLUMN EDITORIAL IC STUDIO (Cols 1-2 Rail · 3-8 Reader · 9-12 Governance) */}
-      <section
+      <SpotlightSurface
         id="section-ic-studio"
         className="border-y desk-border desk-surface rounded-md overflow-hidden scroll-mt-16"
       >
@@ -457,15 +480,23 @@ export function DeliverablesAuditTab({
                   data-ic-section-btn={sec.section_index}
                   onClick={() => setActiveSectionIdx(sec.section_index)}
                   className={cn(
-                    "w-full flex items-center gap-2 rounded-sm px-2.5 py-2 text-left text-xs transition-colors duration-150",
+                    "relative w-full flex items-center gap-2 rounded-sm px-2.5 py-2 text-left text-xs transition-colors duration-150",
                     isSelected
-                      ? "bg-[var(--vd-surface-hover)] ink font-medium"
+                      ? "ink font-medium"
                       : "ink-muted hover:ink hover:bg-[var(--vd-surface-hover)]"
                   )}
                 >
+                  {isSelected && (
+                    <motion.span
+                      layoutId="activeIcSection"
+                      transition={prefersReduced ? { duration: 0 } : SPRING_CRISP}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-sm bg-[var(--vd-surface-hover)] border-l-[2px] border-l-[var(--vd-brass)]"
+                    />
+                  )}
                   <span
                     className={cn(
-                      "font-mono shrink-0 w-5",
+                      "relative z-[1] font-mono shrink-0 w-5",
                       isBlocked10
                         ? "tone-vermilion"
                         : isSelected
@@ -475,9 +506,9 @@ export function DeliverablesAuditTab({
                   >
                     {String(sec.section_index).padStart(2, "0")}
                   </span>
-                  <span className="truncate flex-1">{sec.section_name}</span>
+                  <span className="relative z-[1] truncate flex-1">{sec.section_name}</span>
                   {isBlocked10 && (
-                    <Lock className="h-3 w-3 tone-vermilion shrink-0 stroke-[1.5]" />
+                    <Lock className="relative z-[1] h-3 w-3 tone-vermilion shrink-0 stroke-[1.5]" />
                   )}
                 </button>
               );
@@ -490,10 +521,10 @@ export function DeliverablesAuditTab({
               <AnimatePresence mode="wait">
                 <motion.div
                   key={`${deal.deal_id}-${activeSection.section_index}-${deal.hard_block}`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
                   className="space-y-6"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2 border-b desk-border pb-3">
@@ -689,20 +720,28 @@ export function DeliverablesAuditTab({
                   className="border-t desk-border pt-3 space-y-2 text-xs"
                 >
                   <div className="flex items-center justify-between">
-                    <span
+                    <motion.span
+                      key={`lint-badge-${linterRunKey}`}
+                      initial={false}
+                      animate={
+                        !lintResult.passed && !prefersReduced
+                          ? { x: [0, -5, 5, -3, 3, 0] }
+                          : { x: 0 }
+                      }
+                      transition={{ duration: 0.32, ease: "easeOut" }}
                       className={cn(
-                        "font-medium",
+                        "inline-block font-medium",
                         lintResult.passed ? "tone-sage" : "tone-vermilion"
                       )}
                     >
-                      {lintResult.passed ? "Pass" : "Fail"} ({lintResult.offending_tokens.length} flagged)
-                    </span>
+                      {lintResult.passed ? "PASS" : "FAIL"} ({lintResult.offending_tokens.length} flagged)
+                    </motion.span>
                     <span className="font-num ink-muted">
                       {lintResult.allowed_count} allowed tokens
                     </span>
                   </div>
                   <div className="desk-sunk rounded-md border desk-border p-2.5 font-mono leading-relaxed">
-                    {renderHighlightedLinterText(linterText, lintResult)}
+                    {renderHighlightedLinterText(linterText, lintResult, linterRunKey, prefersReduced)}
                   </div>
                 </div>
               )}
@@ -713,23 +752,49 @@ export function DeliverablesAuditTab({
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-sm font-medium ink">SHA-256 audit chain</h3>
                 {auditVerify && (
-                  <span
+                  <motion.span
+                    key={`verify-label-${chainPulseKey}`}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.25, delay: prefersReduced ? 0 : 0.3 }}
                     className={cn(
                       "text-xs font-medium",
                       auditVerify.valid ? "tone-sage" : "tone-vermilion"
                     )}
                   >
-                    {auditVerify.valid ? "Verified" : "Mismatch"}
-                  </span>
+                    {auditVerify.valid ? "Verified · SHA-256 Intact" : "Mismatch"}
+                  </motion.span>
                 )}
               </div>
 
-              <p
-                className="font-mono text-xs ink-2 truncate"
-                title={auditVerify?.chain_head_hash || deal.audit_summary.chain_head_hash}
-              >
-                Head: {(auditVerify?.chain_head_hash || deal.audit_summary.chain_head_hash).slice(0, 24)}…
-              </p>
+              <div className="space-y-1.5">
+                <p
+                  className="font-mono text-xs ink-2 truncate"
+                  title={auditVerify?.chain_head_hash || deal.audit_summary.chain_head_hash}
+                >
+                  Head: {(auditVerify?.chain_head_hash || deal.audit_summary.chain_head_hash).slice(0, 24)}…
+                </p>
+                {/* Genesis -> Head Verification Beam */}
+                <div className="relative h-[2px] w-full bg-[var(--vd-hairline)] overflow-hidden">
+                  {auditVerify && (
+                    <motion.div
+                      key={`verify-beam-${chainPulseKey}`}
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{
+                        duration: prefersReduced ? 0 : 0.45,
+                        ease: EASE_OUT_EXPO,
+                      }}
+                      className={cn(
+                        "h-full w-full origin-left",
+                        auditVerify.valid
+                          ? "bg-[var(--vd-sage)]"
+                          : "bg-[var(--vd-vermilion)]"
+                      )}
+                    />
+                  )}
+                </div>
+              </div>
 
               <div className="flex items-center gap-2">
                 <button
@@ -779,7 +844,7 @@ export function DeliverablesAuditTab({
             </div>
           </div>
         </div>
-      </section>
+      </SpotlightSurface>
 
       {/* OFFICIAL 7-WEIGHT RUBRIC & EXECUTED BENCHMARK */}
       <section id="section-benchmark" className="space-y-8 scroll-mt-16">

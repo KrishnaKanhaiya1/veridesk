@@ -30,8 +30,25 @@ interface IngestionTabProps {
   deal: DealState;
   role: UserRole;
   uploadFocused?: boolean;
+  egressTriggerCount?: number;
   onDealUpdated: (nextDeal: DealState) => void;
 }
+
+const BAND_VARIANTS = {
+  hidden: { opacity: 0, y: 10 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const },
+  },
+};
+
+const CONTAINER_VARIANTS = {
+  hidden: {},
+  show: {
+    transition: { staggerChildren: 0.05 },
+  },
+};
 
 interface QueuedFile {
   id: string;
@@ -94,6 +111,7 @@ export function IngestionTab({
   deal,
   role,
   uploadFocused,
+  egressTriggerCount = 0,
   onDealUpdated,
 }: IngestionTabProps) {
   const { pushToast } = useToast();
@@ -323,23 +341,34 @@ export function IngestionTab({
   const rhpDoc = deal.document_registry.find((d) => d.doc_type === "RHP");
 
   return (
-    <div className="space-y-8">
+    <motion.div
+      variants={CONTAINER_VARIANTS}
+      initial="hidden"
+      animate="show"
+      className="space-y-8"
+    >
       {/* Centerpiece: Architectural SVG Dual-Firewall Blueprint */}
-      <DualFirewallBlueprint
-        publicCount={publicDocs.length}
-        restrictedCount={restrictedDocs.length}
-        tocOffset={rhpDoc ? rhpDoc.toc_page_offset : null}
-        profileLabel={deal.deal_profile === "SME" ? "SME" : "Mainboard"}
-      />
+      <motion.div variants={BAND_VARIANTS}>
+        <DualFirewallBlueprint
+          publicCount={publicDocs.length}
+          restrictedCount={restrictedDocs.length}
+          tocOffset={rhpDoc ? rhpDoc.toc_page_offset : null}
+          profileLabel={deal.deal_profile === "SME" ? "SME" : "Mainboard"}
+          externalTriggerCount={egressTriggerCount}
+        />
+      </motion.div>
 
       {/* Clean 2-Column Split Separated by 1px Hairline */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-[var(--vd-hairline)] gap-8 lg:gap-0 border-b desk-border pb-8">
+      <motion.div
+        variants={BAND_VARIANTS}
+        className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-[var(--vd-hairline)] gap-8 lg:gap-0 border-b desk-border pb-10"
+      >
         {/* Left 6: Multi-File Upload & Route Controls */}
         <form
           onSubmit={handleIngestSubmit}
           className={cn(
-            "lg:col-span-6 lg:pr-8 space-y-5",
-            uploadFocused && "ring-1 ring-[var(--vd-brass)] rounded-md p-2 -m-2"
+            "lg:col-span-6 px-2 sm:px-3 lg:pl-2 lg:pr-8 py-2 space-y-6 rounded-md transition-shadow",
+            uploadFocused && "ring-1 ring-[var(--vd-brass)]"
           )}
         >
           <div className="flex items-start justify-between gap-4">
@@ -434,9 +463,9 @@ export function IngestionTab({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
             <div>
-              <label className="block text-xs font-medium ink-2 mb-1.5">
+              <label className="block text-xs font-medium ink-2 mb-2">
                 Default confidentiality
               </label>
               <div className="inline-flex w-full rounded-md border desk-border p-0.5">
@@ -451,7 +480,7 @@ export function IngestionTab({
                     type="button"
                     onClick={() => setDefaultConfMode(mode.id)}
                     className={cn(
-                      "flex-1 rounded-sm py-1 text-xs font-medium transition-colors duration-150",
+                      "flex-1 rounded-sm py-1.5 px-2 text-xs font-medium transition-colors duration-150",
                       defaultConfMode === mode.id
                         ? "bg-[var(--vd-surface-hover)] ink"
                         : "ink-muted hover:ink"
@@ -464,7 +493,7 @@ export function IngestionTab({
             </div>
 
             <div>
-              <label className="block text-xs font-medium ink-2 mb-1.5">
+              <label className="block text-xs font-medium ink-2 mb-2">
                 SEBI issue route
               </label>
               <div className="inline-flex w-full rounded-md border desk-border p-0.5">
@@ -479,7 +508,7 @@ export function IngestionTab({
                     type="button"
                     onClick={() => setIssueRoute(rt.id)}
                     className={cn(
-                      "flex-1 rounded-sm py-1 text-xs font-medium transition-colors duration-150",
+                      "flex-1 rounded-sm py-1.5 px-2 text-xs font-medium transition-colors duration-150",
                       issueRoute === rt.id
                         ? "bg-[var(--vd-surface-hover)] ink"
                         : "ink-muted hover:ink"
@@ -492,7 +521,7 @@ export function IngestionTab({
             </div>
 
             <div>
-              <label className="block text-xs font-medium ink-2 mb-1.5">
+              <label className="block text-xs font-medium ink-2 mb-2">
                 Deal profile
               </label>
               <div className="inline-flex w-full rounded-md border desk-border p-0.5">
@@ -502,7 +531,7 @@ export function IngestionTab({
                     type="button"
                     onClick={() => setDealProfile(pf)}
                     className={cn(
-                      "flex-1 rounded-sm py-1 text-xs font-medium transition-colors duration-150",
+                      "flex-1 rounded-sm py-1.5 px-2 text-xs font-medium transition-colors duration-150",
                       dealProfile === pf
                         ? "bg-[var(--vd-surface-hover)] ink"
                         : "ink-muted hover:ink"
@@ -515,19 +544,19 @@ export function IngestionTab({
             </div>
 
             <div>
-              <label className="block text-xs font-medium ink-2 mb-1.5">
+              <label className="block text-xs font-medium ink-2 mb-2">
                 Proposed bid (₹ Cr)
               </label>
               <input
                 type="text"
                 value={proposedBidCr}
                 onChange={(e) => setProposedBidCr(e.target.value)}
-                className="w-full rounded-md desk-input px-3 py-1.5 text-xs font-num"
+                className="w-full rounded-md desk-input px-3 py-2 text-xs font-num"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium ink-2 mb-1.5">
+              <label className="block text-xs font-medium ink-2 mb-2">
                 Issuer name (optional)
               </label>
               <input
@@ -535,7 +564,7 @@ export function IngestionTab({
                 value={dealName}
                 onChange={(e) => setDealName(e.target.value)}
                 placeholder="Auto-parsed from RHP cover page"
-                className="w-full rounded-md desk-input px-3 py-1.5 text-xs"
+                className="w-full rounded-md desk-input px-3 py-2 text-xs"
               />
             </div>
           </div>
@@ -626,10 +655,10 @@ export function IngestionTab({
             Tip: Use <kbd className="font-mono ink-2">Ctrl K</kbd> to jump straight to any extracted slot or trigger live policy checks.
           </p>
         </div>
-      </div>
+      </motion.div>
 
       {/* Frameless Hairline Document Registry Table */}
-      <div className="space-y-3">
+      <motion.div variants={BAND_VARIANTS} className="space-y-3">
         <div className="flex items-baseline justify-between gap-4">
           <h2 className="text-base font-medium ink">Document registry</h2>
           <span className="text-xs font-num ink-muted">
@@ -714,7 +743,7 @@ export function IngestionTab({
             </tbody>
           </table>
         </div>
-      </div>
+      </motion.div>
 
       {/* Model & API Registry Modal */}
       <AnimatePresence>
@@ -822,6 +851,6 @@ export function IngestionTab({
           </div>
         )}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 }

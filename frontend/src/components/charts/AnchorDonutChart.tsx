@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState, useSyncExternalStore } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { formatIndianInt, toNumber } from "@/lib/utils";
+import { Cell, Pie, PieChart, ResponsiveContainer, Sector, Tooltip } from "recharts";
+import { cn, formatIndianInt, toNumber } from "@/lib/utils";
 import { AnchorCategoryBreakdown, DealState } from "@/types/veridesk";
 
 interface AnchorDonutChartProps {
@@ -20,12 +20,14 @@ export function AnchorDonutChart({
   deal,
   theme = "obsidian",
 }: AnchorDonutChartProps) {
+  const prefersReduced = useReducedMotion();
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
     () => false
   );
   const [ledgerOpen, setLedgerOpen] = useState(false);
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
 
   const isLight = theme === "light";
   const strokeBg = isLight ? "#F8F7F4" : "#0A0B0E";
@@ -80,15 +82,43 @@ export function AnchorDonutChart({
                     data={smePie}
                     dataKey="value"
                     nameKey="name"
-                    innerRadius="76%"
-                    outerRadius="88%"
+                    innerRadius="75%"
+                    outerRadius="87%"
                     paddingAngle={2}
                     stroke={strokeBg}
                     strokeWidth={2}
-                    isAnimationActive={false}
+                    isAnimationActive={!prefersReduced}
+                    animationDuration={700}
+                    animationEasing="ease-out"
+                    activeIndex={activeIdx ?? undefined}
+                    onMouseEnter={(_, idx) => setActiveIdx(idx)}
+                    onMouseLeave={() => setActiveIdx(null)}
+                    activeShape={(shapeProps: {
+                      cx?: number;
+                      cy?: number;
+                      innerRadius?: number;
+                      outerRadius?: number;
+                      startAngle?: number;
+                      endAngle?: number;
+                      fill?: string;
+                    }) => (
+                      <Sector
+                        cx={shapeProps.cx}
+                        cy={shapeProps.cy}
+                        innerRadius={(shapeProps.innerRadius ?? 60) - 2}
+                        outerRadius={(shapeProps.outerRadius ?? 74) + 5}
+                        startAngle={shapeProps.startAngle}
+                        endAngle={shapeProps.endAngle}
+                        fill={shapeProps.fill}
+                      />
+                    )}
                   >
-                    {smePie.map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
+                    {smePie.map((entry, idx) => (
+                      <Cell
+                        key={entry.name}
+                        fill={entry.color}
+                        fillOpacity={activeIdx !== null && activeIdx !== idx ? 0.34 : 1}
+                      />
                     ))}
                   </Pie>
                   <Tooltip
@@ -116,7 +146,14 @@ export function AnchorDonutChart({
           </div>
 
           <div className="flex-1 w-full divide-y divide-[var(--vd-hairline)] text-xs">
-            <div className="py-3 flex items-center justify-between gap-2">
+            <div
+              onMouseEnter={() => setActiveIdx(0)}
+              onMouseLeave={() => setActiveIdx(null)}
+              className={cn(
+                "py-3 px-2 -mx-2 rounded-sm flex items-center justify-between gap-2 transition-colors duration-150 cursor-pointer",
+                activeIdx === 0 && "bg-[var(--vd-surface-hover)]"
+              )}
+            >
               <span className="inline-flex items-center gap-2 ink">
                 <span
                   className="h-2 w-2 rounded-xs shrink-0"
@@ -128,7 +165,14 @@ export function AnchorDonutChart({
                 ₹{mmCr.toFixed(2)} Cr ({mmPct.toFixed(1)}%)
               </span>
             </div>
-            <div className="py-3 flex items-center justify-between gap-2">
+            <div
+              onMouseEnter={() => setActiveIdx(mmCr > 0 ? 1 : 0)}
+              onMouseLeave={() => setActiveIdx(null)}
+              className={cn(
+                "py-3 px-2 -mx-2 rounded-sm flex items-center justify-between gap-2 transition-colors duration-150 cursor-pointer",
+                activeIdx === (mmCr > 0 ? 1 : 0) && "bg-[var(--vd-surface-hover)]"
+              )}
+            >
               <span className="inline-flex items-center gap-2 ink">
                 <span
                   className="h-2 w-2 rounded-xs shrink-0"
@@ -190,17 +234,42 @@ export function AnchorDonutChart({
                     data={pieData}
                     dataKey="value"
                     nameKey="name"
-                    innerRadius="76%"
-                    outerRadius="88%"
+                    innerRadius="75%"
+                    outerRadius="87%"
                     paddingAngle={2}
                     stroke={strokeBg}
                     strokeWidth={2}
-                    isAnimationActive={false}
+                    isAnimationActive={!prefersReduced}
+                    animationDuration={700}
+                    animationEasing="ease-out"
+                    activeIndex={activeIdx ?? undefined}
+                    onMouseEnter={(_, idx) => setActiveIdx(idx)}
+                    onMouseLeave={() => setActiveIdx(null)}
+                    activeShape={(shapeProps: {
+                      cx?: number;
+                      cy?: number;
+                      innerRadius?: number;
+                      outerRadius?: number;
+                      startAngle?: number;
+                      endAngle?: number;
+                      fill?: string;
+                    }) => (
+                      <Sector
+                        cx={shapeProps.cx}
+                        cy={shapeProps.cy}
+                        innerRadius={(shapeProps.innerRadius ?? 60) - 2}
+                        outerRadius={(shapeProps.outerRadius ?? 74) + 5}
+                        startAngle={shapeProps.startAngle}
+                        endAngle={shapeProps.endAngle}
+                        fill={shapeProps.fill}
+                      />
+                    )}
                   >
-                    {pieData.map((entry) => (
+                    {pieData.map((entry, idx) => (
                       <Cell
                         key={entry.category}
                         fill={colorMap[entry.category] || colorMap.LIFE_INSURER}
+                        fillOpacity={activeIdx !== null && activeIdx !== idx ? 0.34 : 1}
                       />
                     ))}
                   </Pie>
@@ -232,10 +301,16 @@ export function AnchorDonutChart({
 
           {/* Hairline legend rows */}
           <div className="flex-1 w-full divide-y divide-[var(--vd-hairline)] text-xs">
-            {pieData.map((cat) => (
+            {pieData.map((cat, idx) => (
               <div
                 key={cat.category}
-                className="py-2.5 flex items-center justify-between gap-3"
+                onMouseEnter={() => setActiveIdx(idx)}
+                onMouseLeave={() => setActiveIdx(null)}
+                className={cn(
+                  "py-2.5 px-2 rounded-sm flex items-center justify-between gap-3 transition-colors duration-150 cursor-pointer",
+                  activeIdx === idx && "bg-[var(--vd-surface-hover)]",
+                  activeIdx !== null && activeIdx !== idx && "opacity-60"
+                )}
               >
                 <div className="flex items-start gap-2 min-w-0">
                   <span

@@ -3,15 +3,15 @@
 import React, {
   useCallback,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { TerminalSkeleton } from "@/components/common/SkeletonCard";
 import { useToast } from "@/components/common/ToastProvider";
 import { AmbientCanvas, AuraVariant } from "@/components/layout/AmbientCanvas";
-import { BootReveal } from "@/components/layout/BootReveal";
 import { CommandHeader } from "@/components/layout/CommandHeader";
 import {
   CommandPalette,
@@ -19,8 +19,11 @@ import {
 } from "@/components/layout/CommandPalette";
 import {
   GuidedTourOverlay,
+  JUDGE_CHECKPOINTS,
   TourCheckpoint,
 } from "@/components/layout/GuidedTourOverlay";
+import { IntroSequence } from "@/components/motion/IntroSequence";
+import { LivingStageCanvas } from "@/components/motion/LivingStageCanvas";
 import { AnalyticsPolicyTab } from "@/components/tabs/AnalyticsPolicyTab";
 import { CitedFactsTab } from "@/components/tabs/CitedFactsTab";
 import { ConflictsOverrideTab } from "@/components/tabs/ConflictsOverrideTab";
@@ -37,6 +40,9 @@ import {
 import { cn, deriveLiveExposure } from "@/lib/utils";
 import { DealState, DemoProfile, TabKey, UserRole } from "@/types/veridesk";
 
+const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const DEMO_ACT_DURATION_MS = 8000;
+
 const VALID_PRESETS: DemoProfile[] = [
   "tonbo_mainboard",
   "synthetic_sme",
@@ -48,18 +54,28 @@ function getInitialPreset(): DemoProfile {
   const params = new URLSearchParams(window.location.search);
   const urlPreset = params.get("preset") as DemoProfile | null;
   if (urlPreset && VALID_PRESETS.includes(urlPreset)) return urlPreset;
-  const stored = window.sessionStorage.getItem(
-    "veridesk_active_preset"
-  ) as DemoProfile | null;
-  if (stored && VALID_PRESETS.includes(stored)) return stored;
+  return "tonbo_mainboard";
+}
+
+function deriveActiveProfile(deal: DealState | null): DemoProfile | "custom" {
+  if (!deal) return "tonbo_mainboard";
+  const id = deal.deal_id.toUpperCase();
+  if (id.startsWith("ADVERSARIAL_HARD_BLOCK")) return "adversarial_hard_block";
+  if (id.startsWith("SYNTHETIC_SME")) return "synthetic_sme";
+  if (id.startsWith("CUSTOM")) return "custom";
+  if (id.startsWith("TONBO_MAINBOARD")) return "tonbo_mainboard";
+  if (deal.deal_profile === "SME") return "synthetic_sme";
   return "tonbo_mainboard";
 }
 
 function persistPreset(profile: DemoProfile) {
   if (typeof window === "undefined") return;
-  window.sessionStorage.setItem("veridesk_active_preset", profile);
   const url = new URL(window.location.href);
-  url.searchParams.set("preset", profile);
+  if (profile === "tonbo_mainboard") {
+    url.searchParams.delete("preset");
+  } else {
+    url.searchParams.set("preset", profile);
+  }
   window.history.replaceState({}, "", url.toString());
 }
 
@@ -85,12 +101,11 @@ function getThemeServerSnapshot(): "obsidian" | "light" {
 }
 
 export function TerminalApp() {
+  const prefersReduced = useReducedMotion();
   const { pushToast } = useToast();
 
   const [deal, setDeal] = useState<DealState | null>(null);
-  const [activeProfile, setActiveProfile] = useState<DemoProfile | "custom">(
-    "tonbo_mainboard"
-  );
+  const activeProfile = deriveActiveProfile(deal);
   const [activeRole, setActiveRole] = useState<UserRole>("IC_APPROVER");
   const [activeTab, setActiveTab] = useState<TabKey>("analytics");
   const theme = useSyncExternalStore(
@@ -107,6 +122,29 @@ export function TerminalApp() {
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [introReplayCount, setIntroReplayCount] = useState(0);
+
+  // Director Demo Mode & live breach preview states
+  const [demoPlaying, setDemoPlaying] = useState(false);
+  const [demoProgress, setDemoProgress] = useState(0);
+  const [egressTriggerCount, setEgressTriggerCount] = useState(0);
+  const [demoBidPreview, setDemoBidPreview] = useState<number | null>(null);
+  const [livePreviewBreach, setLivePreviewBreach] = useState(false);
+  const demoTimersRef = useRef<number[]>([]);
+
+  const clearDemoSubTimers = useCallback(() => {
+    for (const id of demoTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    demoTimersRef.current = [];
+  }, []);
+
+  const stopDemo = useCallback(() => {
+    clearDemoSubTimers();
+    setDemoPlaying(false);
+    setDemoProgress(0);
+    setDemoBidPreview(null);
+  }, [clearDemoSubTimers]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("theme-light", theme === "light");
@@ -117,11 +155,26 @@ export function TerminalApp() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
+      } else if (e.key === "Escape" && demoPlaying) {
+        stopDemo();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [demoPlaying, stopDemo]);
+
+  // Pause Auto-play immediately if the user clicks anywhere outside the dock
+  useEffect(() => {
+    if (!demoPlaying) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!e.isTrusted) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-tour-dock="true"]')) return;
+      stopDemo();
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => window.removeEventListener("pointerdown", onPointerDown, true);
+  }, [demoPlaying, stopDemo]);
 
   const handleToggleTheme = () => {
     const next = theme === "obsidian" ? "light" : "obsidian";
@@ -132,6 +185,7 @@ export function TerminalApp() {
 
   const loadDemoProfile = useCallback(
     async (profile: DemoProfile, role: UserRole) => {
+      stopDemo();
       setLoading(true);
       setErrorMsg(null);
       setWakingSlow(false);
@@ -139,7 +193,7 @@ export function TerminalApp() {
       try {
         const nextDeal = await createDemoDeal(profile, role);
         setDeal(nextDeal);
-        setActiveProfile(profile);
+        setLivePreviewBreach(false);
         persistPreset(profile);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -150,7 +204,7 @@ export function TerminalApp() {
         setLoading(false);
       }
     },
-    []
+    [stopDemo]
   );
 
   useEffect(() => {
@@ -164,7 +218,6 @@ export function TerminalApp() {
       .then((nextDeal) => {
         if (!cancelled) {
           setDeal(nextDeal);
-          setActiveProfile(startPreset);
           persistPreset(startPreset);
           setLoading(false);
         }
@@ -243,7 +296,6 @@ export function TerminalApp() {
 
   const handleDealUpdatedFromCustomIngest = (nextDeal: DealState) => {
     setDeal(nextDeal);
-    setActiveProfile("custom");
     setActiveTab("facts");
   };
 
@@ -253,7 +305,7 @@ export function TerminalApp() {
       window.setTimeout(() => {
         const el = document.getElementById(sectionId);
         el?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 240);
+      }, 280);
     }
   }, []);
 
@@ -418,7 +470,7 @@ export function TerminalApp() {
           );
           btn?.scrollIntoView({ behavior: "smooth", block: "center" });
           btn?.click();
-        }, 280);
+        }, 320);
         return;
       }
       if (action === "verify_chain") {
@@ -429,206 +481,297 @@ export function TerminalApp() {
           );
           btn?.scrollIntoView({ behavior: "smooth", block: "center" });
           btn?.click();
-        }, 280);
+        }, 320);
       }
     },
     [activeRole, deal, handleOpenUpload, pushToast, triggerDownloadFromPalette]
   );
 
-  const handleExecuteCheckpoint = async (cp: TourCheckpoint) => {
-    setActiveTab(cp.tab);
-    if (!deal) return;
+  // Executes choreography for each Act (used by both manual click and Auto-play Director Mode)
+  const handleExecuteCheckpoint = useCallback(
+    (cp: TourCheckpoint) => {
+      clearDemoSubTimers();
+      setDemoBidPreview(null);
+      setActiveTab(cp.tab);
+      if (!deal) return;
 
-    if (cp.step === 1) {
-      if (deal.slots.fy26_pat_cr) {
-        setInspectSlotId("fy26_pat_cr");
-      } else if (deal.slots.q1_fy27_pat_cr) {
-        setInspectSlotId("q1_fy27_pat_cr");
+      if (cp.step === 1) {
+        const t = window.setTimeout(() => {
+          setEgressTriggerCount((n) => n + 1);
+        }, 900);
+        demoTimersRef.current.push(t);
+        return;
       }
+
+      if (cp.step === 2) {
+        if (deal.slots.fy26_pat_cr) {
+          setInspectSlotId("fy26_pat_cr");
+        }
+        if (deal.slots.q1_fy27_pat_cr) {
+          const t = window.setTimeout(() => {
+            setInspectSlotId("q1_fy27_pat_cr");
+          }, 3400);
+          demoTimersRef.current.push(t);
+        }
+        return;
+      }
+
+      if (cp.step === 3) {
+        const isSme = deal.deal_profile === "SME";
+        const baseSnap = deriveLiveExposure(deal);
+        const breachBid = isSme ? Math.ceil(baseSnap.maxSafeBidCr + 20) : 700;
+        const safeBid = isSme ? 15 : 595;
+
+        const tScroll = window.setTimeout(() => {
+          document
+            .getElementById("section-simulator")
+            ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 350);
+        const tBreach = window.setTimeout(() => {
+          setDemoBidPreview(breachBid);
+        }, 1250);
+        const tReturn = window.setTimeout(() => {
+          setDemoBidPreview(safeBid);
+        }, 4800);
+        const tClear = window.setTimeout(() => {
+          setDemoBidPreview(null);
+        }, 7200);
+        demoTimersRef.current.push(tScroll, tBreach, tReturn, tClear);
+        return;
+      }
+
+      if (cp.step === 5) {
+        const tLint = window.setTimeout(() => {
+          const lintBtn = document.querySelector<HTMLButtonElement>(
+            '[data-linter-chip="bare-int"]'
+          );
+          lintBtn?.scrollIntoView({ behavior: "smooth", block: "center" });
+          lintBtn?.click();
+        }, 950);
+        const tVerify = window.setTimeout(() => {
+          const verifyBtn = document.querySelector<HTMLButtonElement>(
+            '[data-verify-chain-btn="true"]'
+          );
+          verifyBtn?.click();
+        }, 3600);
+        demoTimersRef.current.push(tLint, tVerify);
+      }
+    },
+    [clearDemoSubTimers, deal]
+  );
+
+  // Advance Acts automatically while Director Demo Mode is active
+  useEffect(() => {
+    if (!demoPlaying) return;
+
+    const cp = JUDGE_CHECKPOINTS[tourStep] || JUDGE_CHECKPOINTS[0];
+    const execTimer = window.setTimeout(() => {
+      handleExecuteCheckpoint(cp);
+    }, 0);
+
+    const startTs = performance.now();
+    const interval = window.setInterval(() => {
+      const elapsed = performance.now() - startTs;
+      setDemoProgress(Math.min(1, elapsed / DEMO_ACT_DURATION_MS));
+    }, 100);
+
+    const advanceTimer = window.setTimeout(() => {
+      if (tourStep < JUDGE_CHECKPOINTS.length - 1) {
+        setDemoProgress(0);
+        setTourStep((prev) => prev + 1);
+      } else {
+        stopDemo();
+      }
+    }, DEMO_ACT_DURATION_MS);
+
+    return () => {
+      window.clearTimeout(execTimer);
+      window.clearInterval(interval);
+      window.clearTimeout(advanceTimer);
+      clearDemoSubTimers();
+    };
+  }, [demoPlaying, tourStep, handleExecuteCheckpoint, stopDemo, clearDemoSubTimers]);
+
+  const handleToggleDemo = useCallback(() => {
+    if (demoPlaying) {
+      stopDemo();
       return;
     }
+    setTourOpen(true);
+    setDemoProgress(0);
+    setTourStep(0);
+    setDemoPlaying(true);
+  }, [demoPlaying, stopDemo]);
 
-    if (cp.step === 3 && deal.deal_profile === "MAINBOARD") {
-      try {
-        setLoading(true);
-        const breached = await simulateBid(
-          deal.deal_id,
-          { proposed_bid_cr: "700.00" },
-          activeRole
-        );
-        setDeal(breached);
-        pushToast({
-          tone: "error",
-          title: "Simulation committed (₹700 Cr)",
-          description: "Mainboard 15% cap exceeded; gate blocked.",
-          hash: breached.audit_summary.chain_head_hash,
-        });
-      } catch (err) {
-        pushToast({
-          tone: "warning",
-          title: "Simulation unavailable",
-          description: err instanceof Error ? err.message : String(err),
-        });
-      } finally {
-        setLoading(false);
-      }
-    }
-  };
-
-  if (!deal && loading) {
-    return (
-      <>
-        <BootReveal />
-        <TerminalSkeleton wakingSlow={wakingSlow} />
-      </>
-    );
-  }
-
-  if (!deal && errorMsg) {
-    return (
-      <div className="desk-canvas flex items-center justify-center p-6">
-        <AmbientCanvas variant="blocked" theme={theme} />
-        <div className="relative z-10 max-w-lg w-full border-t-2 border-t-[var(--vd-vermilion)] desk-surface p-6 space-y-4">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 tone-vermilion shrink-0 mt-0.5 stroke-[1.5]" />
-            <div>
-              <h1 className="text-base font-semibold ink">
-                Backend connection unavailable
-              </h1>
-              <p className="text-xs ink-muted font-mono mt-0.5">{API_BASE}</p>
-            </div>
-          </div>
-          <p className="text-xs ink-2 leading-relaxed">
-            Could not reach the FastAPI engine ({errorMsg}). Start the API server on port 8000 (or wait 30s if the hosted container is waking), then retry.
-          </p>
-          <button
-            type="button"
-            onClick={() => loadDemoProfile(getInitialPreset(), activeRole)}
-            className="btn-primary inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium"
-          >
-            <RefreshCw className="h-3.5 w-3.5 stroke-[1.5]" />
-            Retry connection
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!deal) return null;
-
-  const auraVariant: AuraVariant = deal.hard_block
-    ? "blocked"
-    : deal.deal_profile === "SME"
-      ? "sme"
-      : "mainboard";
+  const auraVariant: AuraVariant = !deal
+    ? errorMsg
+      ? "blocked"
+      : "mainboard"
+    : deal.hard_block || (activeTab === "analytics" && livePreviewBreach)
+      ? "blocked"
+      : deal.deal_profile === "SME"
+        ? "sme"
+        : "mainboard";
 
   return (
     <div
-      className="desk-canvas flex flex-col"
+      className="min-h-screen bg-transparent text-[var(--vd-ink)] flex flex-col"
       data-aura={`aura-${auraVariant}`}
       data-theme={theme}
     >
-      <BootReveal />
+      {/* Persistent Intro Curtain & 60fps Living Canvas (never unmount across loading -> ready) */}
+      <IntroSequence replayCount={introReplayCount} />
       <AmbientCanvas variant={auraVariant} theme={theme} />
+      <LivingStageCanvas variant={auraVariant} theme={theme} />
 
-      <div className="relative z-10 flex min-h-screen flex-col">
-        <CommandHeader
-          deal={deal}
-          activeProfile={activeProfile}
-          activeRole={activeRole}
-          activeTab={activeTab}
-          theme={theme}
-          loading={loading}
-          onSelectProfile={handleSelectProfile}
-          onOpenUpload={handleOpenUpload}
-          onChangeRole={handleChangeRole}
-          onSelectTab={setActiveTab}
-          onToggleTheme={handleToggleTheme}
-          onOpenPalette={() => setPaletteOpen(true)}
-          onOpenTour={() => {
-            setTourOpen((o) => !o);
-            if (!tourOpen) setTourStep(0);
-          }}
-          tourOpen={tourOpen}
-        />
-
-        <main
-          className={cn(
-            "mx-auto w-full max-w-[1360px] flex-1 px-4 sm:px-6 pt-6",
-            tourOpen ? "pb-20" : "pb-12"
-          )}
-        >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={`${deal.deal_id}-${activeTab}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+      {!deal && loading ? (
+        <TerminalSkeleton wakingSlow={wakingSlow} />
+      ) : !deal && errorMsg ? (
+        <div className="flex flex-1 items-center justify-center p-6">
+          <div className="relative z-10 max-w-lg w-full border-t-2 border-t-[var(--vd-vermilion)] desk-surface p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 tone-vermilion shrink-0 mt-0.5 stroke-[1.5]" />
+              <div>
+                <h1 className="text-base font-semibold ink">
+                  Backend connection unavailable
+                </h1>
+                <p className="text-xs ink-muted font-mono mt-0.5">{API_BASE}</p>
+              </div>
+            </div>
+            <p className="text-xs ink-2 leading-relaxed">
+              Could not reach the FastAPI engine ({errorMsg}). Start the API server on port 8000 (or wait 30s if the hosted container is waking), then retry.
+            </p>
+            <button
+              type="button"
+              onClick={() => loadDemoProfile(getInitialPreset(), activeRole)}
+              className="btn-primary inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium"
             >
-              {activeTab === "ingestion" && (
-                <IngestionTab
-                  deal={deal}
-                  role={activeRole}
-                  uploadFocused={uploadFocused}
-                  onDealUpdated={handleDealUpdatedFromCustomIngest}
-                />
-              )}
+              <RefreshCw className="h-3.5 w-3.5 stroke-[1.5]" />
+              Retry connection
+            </button>
+          </div>
+        </div>
+      ) : deal ? (
+        <div className="relative z-10 flex min-h-screen flex-col">
+          <CommandHeader
+            deal={deal}
+            activeProfile={activeProfile}
+            activeRole={activeRole}
+            activeTab={activeTab}
+            theme={theme}
+            loading={loading}
+            onSelectProfile={handleSelectProfile}
+            onOpenUpload={handleOpenUpload}
+            onChangeRole={handleChangeRole}
+            onSelectTab={(tab) => {
+              if (demoPlaying) stopDemo();
+              setActiveTab(tab);
+            }}
+            onToggleTheme={handleToggleTheme}
+            onOpenPalette={() => setPaletteOpen(true)}
+            onOpenTour={() => {
+              if (tourOpen) {
+                stopDemo();
+                setTourOpen(false);
+              } else {
+                setTourStep(0);
+                setTourOpen(true);
+              }
+            }}
+            onReplayIntro={() => setIntroReplayCount((n) => n + 1)}
+            tourOpen={tourOpen}
+          />
 
-              {activeTab === "facts" && (
-                <CitedFactsTab
-                  deal={deal}
-                  externalInspectSlotId={inspectSlotId}
-                  onClearExternalInspect={() => setInspectSlotId(null)}
-                />
-              )}
+          <main
+            className={cn(
+              "mx-auto w-full max-w-[1360px] flex-1 px-4 sm:px-6 pt-6",
+              tourOpen ? "pb-20" : "pb-12"
+            )}
+          >
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`${deal.deal_id}-${activeTab}`}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+              >
+                {activeTab === "ingestion" && (
+                  <IngestionTab
+                    deal={deal}
+                    role={activeRole}
+                    uploadFocused={uploadFocused}
+                    egressTriggerCount={egressTriggerCount}
+                    onDealUpdated={handleDealUpdatedFromCustomIngest}
+                  />
+                )}
 
-              {activeTab === "analytics" && (
-                <AnalyticsPolicyTab
-                  deal={deal}
-                  role={activeRole}
-                  theme={theme}
-                  onDealUpdated={setDeal}
-                />
-              )}
+                {activeTab === "facts" && (
+                  <CitedFactsTab
+                    deal={deal}
+                    externalInspectSlotId={inspectSlotId}
+                    onClearExternalInspect={() => setInspectSlotId(null)}
+                  />
+                )}
 
-              {activeTab === "conflicts" && (
-                <ConflictsOverrideTab
-                  deal={deal}
-                  role={activeRole}
-                  onDealUpdated={setDeal}
-                />
-              )}
+                {activeTab === "analytics" && (
+                  <AnalyticsPolicyTab
+                    deal={deal}
+                    role={activeRole}
+                    theme={theme}
+                    demoBidPreview={demoBidPreview}
+                    onLiveBreachChange={setLivePreviewBreach}
+                    onDealUpdated={setDeal}
+                  />
+                )}
 
-              {activeTab === "deliverables" && (
-                <DeliverablesAuditTab
-                  deal={deal}
-                  role={activeRole}
-                  onDealUpdated={setDeal}
-                />
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </main>
-      </div>
+                {activeTab === "conflicts" && (
+                  <ConflictsOverrideTab
+                    deal={deal}
+                    role={activeRole}
+                    onDealUpdated={setDeal}
+                  />
+                )}
 
-      <CommandPalette
-        open={paletteOpen}
-        deal={deal}
-        onClose={() => setPaletteOpen(false)}
-        onSelectProfile={handleSelectProfile}
-        onJumpTab={handleJumpTab}
-        onInspectSlot={handleInspectSlot}
-        onRunAction={handlePaletteAction}
-      />
+                {activeTab === "deliverables" && (
+                  <DeliverablesAuditTab
+                    deal={deal}
+                    role={activeRole}
+                    onDealUpdated={setDeal}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </main>
 
-      <GuidedTourOverlay
-        open={tourOpen}
-        stepIndex={tourStep}
-        onStepChange={setTourStep}
-        onClose={() => setTourOpen(false)}
-        onExecuteCheckpoint={handleExecuteCheckpoint}
-      />
+          <CommandPalette
+            open={paletteOpen}
+            deal={deal}
+            onClose={() => setPaletteOpen(false)}
+            onSelectProfile={handleSelectProfile}
+            onJumpTab={handleJumpTab}
+            onInspectSlot={handleInspectSlot}
+            onRunAction={handlePaletteAction}
+          />
+
+          <GuidedTourOverlay
+            open={tourOpen}
+            stepIndex={tourStep}
+            demoPlaying={demoPlaying}
+            demoProgress={demoProgress}
+            onToggleDemo={handleToggleDemo}
+            onStepChange={(idx) => {
+              setDemoProgress(0);
+              setTourStep(idx);
+            }}
+            onClose={() => {
+              stopDemo();
+              setTourOpen(false);
+            }}
+            onExecuteCheckpoint={handleExecuteCheckpoint}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

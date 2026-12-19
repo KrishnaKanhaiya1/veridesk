@@ -1,15 +1,36 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { AnchorDonutChart } from "@/components/charts/AnchorDonutChart";
 import { FinancialsChart } from "@/components/charts/FinancialsChart";
 import { HeadroomGauge } from "@/components/charts/HeadroomGauge";
 import { CustomRangeSlider } from "@/components/common/CustomRangeSlider";
 import { ComplianceBadge } from "@/components/common/StatusBadges";
 import { useToast } from "@/components/common/ToastProvider";
+import { SpotlightSurface } from "@/components/motion/SpotlightSurface";
 import { simulateBid } from "@/lib/api";
+
+const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const SPRING_CRISP = {
+  type: "spring" as const,
+  stiffness: 320,
+  damping: 32,
+  mass: 0.9,
+};
+const CONTAINER_VARIANTS = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.05 } },
+};
+const BAND_VARIANTS = {
+  hidden: { opacity: 0, y: 12 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.28, ease: EASE_OUT_EXPO },
+  },
+};
 import {
   cn,
   deriveLiveExposure,
@@ -26,6 +47,8 @@ interface AnalyticsPolicyTabProps {
   deal: DealState;
   role: UserRole;
   theme?: "obsidian" | "light";
+  demoBidPreview?: number | null;
+  onLiveBreachChange?: (isBreach: boolean) => void;
   onDealUpdated: (nextDeal: DealState) => void;
 }
 
@@ -63,8 +86,11 @@ export function AnalyticsPolicyTab({
   deal,
   role,
   theme = "obsidian",
+  demoBidPreview = null,
+  onLiveBreachChange,
   onDealUpdated,
 }: AnalyticsPolicyTabProps) {
+  const prefersReduced = useReducedMotion();
   const { pushToast } = useToast();
   const isSme = deal.deal_profile === "SME";
   const versionKey = `${deal.deal_id}:${deal.calc_version}`;
@@ -80,7 +106,12 @@ export function AnalyticsPolicyTab({
   const [priceDraft, setPriceDraft] = useState<{ key: string; value: number } | null>(null);
   const [gmpDraft, setGmpDraft] = useState<{ key: string; value: number } | null>(null);
 
-  const bidCr = bidDraft?.key === versionKey ? bidDraft.value : baseBidCr;
+  const bidCr =
+    demoBidPreview !== null
+      ? demoBidPreview
+      : bidDraft?.key === versionKey
+        ? bidDraft.value
+        : baseBidCr;
   const priceHigh = priceDraft?.key === versionKey ? priceDraft.value : basePriceHigh;
   const gmpInr = gmpDraft?.key === versionKey ? gmpDraft.value : baseGmpInr;
 
@@ -97,6 +128,9 @@ export function AnalyticsPolicyTab({
 
   const canSimulate = deal.role_context.permissions.can_simulate_bid;
   const snap = deriveLiveExposure(deal, bidCr, priceHigh);
+  useEffect(() => {
+    onLiveBreachChange?.(snap.isBreach);
+  }, [onLiveBreachChange, snap.isBreach]);
   const ronwBasisNote = deal.peer_comparison_table.find(
     (p) => p.is_issuer && p.ronw_basis_note
   )?.ronw_basis_note;
@@ -173,9 +207,17 @@ export function AnalyticsPolicyTab({
   const priceMax = isSme ? 250 : 800;
 
   return (
-    <div className="space-y-10">
+    <motion.div
+      variants={CONTAINER_VARIANTS}
+      initial="hidden"
+      animate="show"
+      className="space-y-10"
+    >
       {/* BAND A — Borderless Financial Trajectory & Anchor Allocation */}
-      <section className="grid grid-cols-1 xl:grid-cols-12 xl:divide-x divide-[var(--vd-hairline)] gap-8 xl:gap-0">
+      <motion.section
+        variants={BAND_VARIANTS}
+        className="grid grid-cols-1 xl:grid-cols-12 xl:divide-x divide-[var(--vd-hairline)] gap-8 xl:gap-0"
+      >
         <div className="xl:col-span-7 xl:pr-8">
           <FinancialsChart series={deal.financial_timeseries} theme={theme} />
         </div>
@@ -186,13 +228,15 @@ export function AnalyticsPolicyTab({
             theme={theme}
           />
         </div>
-      </section>
+      </motion.section>
 
       {/* BAND B — Sculptural What-If Simulator & Precision Headroom Ruler */}
-      <section
+      <motion.section
+        variants={BAND_VARIANTS}
         id="section-simulator"
-        className="border-y desk-border py-8 space-y-8 scroll-mt-16"
+        className="border-y desk-border scroll-mt-16"
       >
+        <SpotlightSurface className="py-8 px-1 space-y-8 rounded-md">
         <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-[var(--vd-hairline)] gap-8 lg:gap-0">
           {/* Left: Bid Controls */}
           <div className="lg:col-span-6 lg:pr-8 flex flex-col justify-between gap-6">
@@ -422,16 +466,18 @@ export function AnalyticsPolicyTab({
             </table>
           </div>
         </div>
-      </section>
+        </SpotlightSurface>
+      </motion.section>
 
       {/* BAND C — Expandable Policy Ledger (7) + Manual Error Autopsy (5) */}
-      <section
+      <motion.section
+        variants={BAND_VARIANTS}
         id="section-policy"
         className="grid grid-cols-1 xl:grid-cols-12 xl:divide-x divide-[var(--vd-hairline)] gap-10 xl:gap-0 scroll-mt-16"
       >
         {/* Left 7: Expandable Hairline Policy Rows (NO card wall!) */}
-        <div className="xl:col-span-7 xl:pr-8 space-y-3">
-          <div className="flex items-baseline justify-between gap-2">
+        <div className="xl:col-span-7 xl:pr-8 pl-1 space-y-3">
+          <div className="flex items-baseline justify-between gap-2 px-1">
             <div>
               <h2 className="text-base font-medium ink">
                 Policy &amp; regulatory checks ({deal.compliance_checks.length})
@@ -457,7 +503,8 @@ export function AnalyticsPolicyTab({
                 <div
                   key={chk.rule_id}
                   className={cn(
-                    chk.status === "FAIL" && "bg-[var(--vd-vermilion-soft)] px-3 -mx-3"
+                    "transition-colors",
+                    chk.status === "FAIL" && "bg-[var(--vd-vermilion-soft)]"
                   )}
                 >
                   <button
@@ -466,16 +513,19 @@ export function AnalyticsPolicyTab({
                       setExpandedRuleId(expanded ? null : chk.rule_id)
                     }
                     className={cn(
-                      "w-full py-3.5 flex items-center justify-between gap-4 text-left",
+                      "w-full py-3.5 px-3 flex items-center justify-between gap-4 text-left",
                       chk.status !== "FAIL" && "row-hover"
                     )}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      {expanded ? (
-                        <ChevronDown className="h-3.5 w-3.5 ink-muted shrink-0 stroke-[1.5]" />
-                      ) : (
-                        <ChevronRight className="h-3.5 w-3.5 ink-muted shrink-0 stroke-[1.5]" />
-                      )}
+                      <motion.span
+                        initial={false}
+                        animate={{ rotate: expanded ? 90 : 0 }}
+                        transition={prefersReduced ? { duration: 0 } : SPRING_CRISP}
+                        className="inline-flex shrink-0"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5 ink-muted stroke-[1.5]" />
+                      </motion.span>
                       <span className="text-[13px] font-medium ink truncate">
                         {chk.rule}
                       </span>
@@ -489,51 +539,64 @@ export function AnalyticsPolicyTab({
                     </div>
                   </button>
 
-                  {expanded && (
-                    <div className="pl-7 pr-2 pb-4 pt-1 space-y-2.5 text-xs">
-                      <p className="ink-muted font-mono">{chk.policy_clause}</p>
-                      <div className="flex flex-wrap gap-x-6 gap-y-1 font-num">
-                        <span>
-                          <span className="ink-muted">Actual: </span>
-                          <span className="ink font-medium">{chk.actual_value}</span>
-                        </span>
-                        <span>
-                          <span className="ink-muted">Threshold: </span>
-                          <span className="ink-2">{chk.threshold}</span>
-                        </span>
-                        {chk.headroom !== null && (
-                          <span>
-                            <span className="ink-muted">Headroom: </span>
-                            <span className="ink font-medium">
-                              {chk.rule_id === "CHK_05_BANK_HOLDING" ||
-                              chk.threshold.includes("%")
-                                ? `${chk.headroom}%`
-                                : `₹${chk.headroom} Cr`}
+                  <AnimatePresence initial={false}>
+                    {expanded && (
+                      <motion.div
+                        key={`exp-${chk.rule_id}`}
+                        initial={prefersReduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={prefersReduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                        transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+                        className="overflow-hidden"
+                      >
+                        <div className="pl-9 pr-3 pb-4 pt-1 space-y-2.5 text-xs">
+                          <p className="ink-muted font-mono">{chk.policy_clause}</p>
+                          <div className="flex flex-wrap gap-x-6 gap-y-1 font-num">
+                            <span>
+                              <span className="ink-muted">Actual: </span>
+                              <span className="ink font-medium">{chk.actual_value}</span>
                             </span>
-                          </span>
-                        )}
-                      </div>
-                      {util !== null && (
-                        <div className="h-1 w-full max-w-md bg-[var(--vd-hairline)] overflow-hidden">
-                          <div
-                            className="h-full"
-                            style={{
-                              width: `${Math.min(100, Math.max(2, util))}%`,
-                              backgroundColor:
-                                chk.status === "FAIL" || util > 100
-                                  ? "var(--vd-vermilion)"
-                                  : util > 90
-                                    ? "var(--vd-ochre)"
-                                    : "var(--vd-sage)",
-                            }}
-                          />
+                            <span>
+                              <span className="ink-muted">Threshold: </span>
+                              <span className="ink-2">{chk.threshold}</span>
+                            </span>
+                            {chk.headroom !== null && (
+                              <span>
+                                <span className="ink-muted">Headroom: </span>
+                                <span className="ink font-medium">
+                                  {chk.rule_id === "CHK_05_BANK_HOLDING" ||
+                                  chk.threshold.includes("%")
+                                    ? `${chk.headroom}%`
+                                    : `₹${chk.headroom} Cr`}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                          {util !== null && (
+                            <div className="h-1 w-full max-w-md bg-[var(--vd-hairline)] overflow-hidden">
+                              <motion.div
+                                className="h-full"
+                                initial={{ width: 0 }}
+                                animate={{ width: `${Math.min(100, Math.max(2, util))}%` }}
+                                transition={prefersReduced ? { duration: 0 } : SPRING_CRISP}
+                                style={{
+                                  backgroundColor:
+                                    chk.status === "FAIL" || util > 100
+                                      ? "var(--vd-vermilion)"
+                                      : util > 90
+                                        ? "var(--vd-ochre)"
+                                        : "var(--vd-sage)",
+                                }}
+                              />
+                            </div>
+                          )}
+                          {chk.reviewer_note && (
+                            <p className="ink-2 leading-relaxed">{chk.reviewer_note}</p>
+                          )}
                         </div>
-                      )}
-                      {chk.reviewer_note && (
-                        <p className="ink-2 leading-relaxed">{chk.reviewer_note}</p>
-                      )}
-                    </div>
-                  )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               );
             })}
@@ -579,10 +642,13 @@ export function AnalyticsPolicyTab({
             </div>
           )}
         </div>
-      </section>
+      </motion.section>
 
       {/* BAND D — Folio 141 Peer Table + Tabbed DecimalDAG Hairline Ledger */}
-      <section className="border-t desk-border pt-8 space-y-10">
+      <motion.section
+        variants={BAND_VARIANTS}
+        className="border-t desk-border pt-8 space-y-10"
+      >
         {deal.peer_comparison_table.length > 0 && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -679,14 +745,19 @@ export function AnalyticsPolicyTab({
                       setExpandedMetricId(null);
                     }}
                     className={cn(
-                      "pb-3 -mb-px text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap border-b-[1.5px] transition-colors duration-150",
-                      isActive
-                        ? "ink border-[var(--vd-brass)]"
-                        : "ink-muted border-transparent hover:ink"
+                      "relative pb-3 -mb-px text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors duration-150",
+                      isActive ? "ink" : "ink-muted hover:ink"
                     )}
                   >
                     <span>{t.label}</span>
                     <span className="font-num ink-muted">{count}</span>
+                    {isActive && (
+                      <motion.span
+                        layoutId="dagCategoryRule"
+                        transition={prefersReduced ? { duration: 0 } : SPRING_CRISP}
+                        className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[var(--vd-brass)]"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -715,11 +786,14 @@ export function AnalyticsPolicyTab({
                       className="w-full py-3.5 flex items-center justify-between gap-4 text-left row-hover"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        {expanded ? (
-                          <ChevronDown className="h-3.5 w-3.5 ink-muted shrink-0 stroke-[1.5]" />
-                        ) : (
-                          <ChevronRight className="h-3.5 w-3.5 ink-muted shrink-0 stroke-[1.5]" />
-                        )}
+                        <motion.span
+                          initial={false}
+                          animate={{ rotate: expanded ? 90 : 0 }}
+                          transition={prefersReduced ? { duration: 0 } : SPRING_CRISP}
+                          className="inline-flex shrink-0"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5 ink-muted stroke-[1.5]" />
+                        </motion.span>
                         <div className="min-w-0">
                           <span className="text-[13px] font-medium ink">
                             {m.metric}
@@ -747,51 +821,62 @@ export function AnalyticsPolicyTab({
                       </span>
                     </button>
 
-                    {expanded && (
-                      <div className="pl-7 pb-4 pt-1 space-y-3 text-xs">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          <div className="space-y-1">
-                            <p className="ink-muted">Python Decimal(28) expression</p>
-                            <p className="font-mono ink break-all">
-                              {m.formula_expr}
-                            </p>
-                            <p className="font-num ink-2">
-                              Unrounded: {m.result_decimal ?? "Blocked / NA"}
-                            </p>
-                          </div>
-                          <div className="space-y-1">
-                            <p className="ink-muted">Excel formula</p>
-                            <p className="font-mono tone-brass break-all">
-                              {m.excel_formula}
-                            </p>
-                            {m.exception_detail && (
-                              <p className="tone-ochre">{m.exception_detail}</p>
+                    <AnimatePresence initial={false}>
+                      {expanded && (
+                        <motion.div
+                          key={`dag-exp-${m.metric_id}`}
+                          initial={prefersReduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={prefersReduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                          className="overflow-hidden"
+                        >
+                          <div className="pl-7 pb-4 pt-1 space-y-3 text-xs">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                              <div className="space-y-1">
+                                <p className="ink-muted">Python Decimal(28) expression</p>
+                                <p className="font-mono ink break-all">
+                                  {m.formula_expr}
+                                </p>
+                                <p className="font-num ink-2">
+                                  Unrounded: {m.result_decimal ?? "Blocked / NA"}
+                                </p>
+                              </div>
+                              <div className="space-y-1">
+                                <p className="ink-muted">Excel formula</p>
+                                <p className="font-mono tone-brass break-all">
+                                  {m.excel_formula}
+                                </p>
+                                {m.exception_detail && (
+                                  <p className="tone-ochre">{m.exception_detail}</p>
+                                )}
+                              </div>
+                            </div>
+
+                            {Object.keys(m.inputs_lineage).length > 0 && (
+                              <div className="pt-2 border-t desk-border flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs ink-2">
+                                {Object.entries(m.inputs_lineage).map(([key, info]) => (
+                                  <span key={key}>
+                                    <span className="ink">{key}</span>:{" "}
+                                    <span className="tone-brass">
+                                      {info.value ?? info.state}
+                                    </span>
+                                    {info.pdf_page ? ` (p.${info.pdf_page})` : ""}
+                                  </span>
+                                ))}
+                              </div>
                             )}
                           </div>
-                        </div>
-
-                        {Object.keys(m.inputs_lineage).length > 0 && (
-                          <div className="pt-2 border-t desk-border flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs ink-2">
-                            {Object.entries(m.inputs_lineage).map(([key, info]) => (
-                              <span key={key}>
-                                <span className="ink">{key}</span>:{" "}
-                                <span className="tone-brass">
-                                  {info.value ?? info.state}
-                                </span>
-                                {info.pdf_page ? ` (p.${info.pdf_page})` : ""}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 );
               })}
             </motion.div>
           </AnimatePresence>
         </div>
-      </section>
-    </div>
+      </motion.section>
+    </motion.div>
   );
 }
