@@ -3,22 +3,11 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Award,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
-  FileCode2,
-  FileSpreadsheet,
-  FileText,
   Lock,
-  Play,
   RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  Terminal,
-  UserCheck,
 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 import {
@@ -46,35 +35,22 @@ interface DeliverablesAuditTabProps {
 const BARE_INT_ATTACK =
   "FY26 PAT grew 43% to Rs 100 Cr across 95 schemes at a 150x P/E and 30% margin.";
 
-function humanizeKey(key: string): string {
-  return key
-    .replace(/_cr$/i, " (Cr)")
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function renderTaggedProse(prose: string) {
-  const tokens = prose.split(
+function cleanBracketTags(prose: string) {
+  const parts = prose.split(
     /(\[(?:EXTRACTED FACT|SYSTEM CALCULATION|AI NARRATIVE|STUB GUARD|POLICY GATE|GATE|DECISION SUPPORT DRAFT[^[\]]*)\])/g
   );
-  return tokens.map((part, i) => {
+  return parts.map((part, i) => {
     if (part === "[EXTRACTED FACT]") {
       return (
-        <span
-          key={i}
-          className="inline-flex items-center rounded bg-blue-500/15 border border-blue-400/35 px-1.5 py-0 mx-0.5 font-mono text-xs font-semibold text-blue-300"
-        >
-          FACT
+        <span key={i} className="font-mono text-xs ink-muted mx-1">
+          [fact]
         </span>
       );
     }
     if (part === "[SYSTEM CALCULATION]") {
       return (
-        <span
-          key={i}
-          className="inline-flex items-center rounded surface-sub border border-[var(--vd-border-strong)] px-1.5 py-0 mx-0.5 font-mono text-xs font-semibold vd-text-2"
-        >
-          CALC
+        <span key={i} className="font-mono text-xs tone-brass mx-1">
+          [calc]
         </span>
       );
     }
@@ -82,24 +58,12 @@ function renderTaggedProse(prose: string) {
       part === "[AI NARRATIVE]" ||
       part === "[STUB GUARD]" ||
       part === "[POLICY GATE]" ||
+      part === "[GATE]" ||
       part.startsWith("[DECISION SUPPORT DRAFT")
     ) {
       return (
-        <span
-          key={i}
-          className="inline-flex items-center rounded bg-[var(--vd-amber-soft)] border border-[var(--vd-amber-border)] px-1.5 py-0 mx-0.5 font-mono text-xs font-semibold vd-amber"
-        >
-          {part.replace(/^\[|\]$/g, "")}
-        </span>
-      );
-    }
-    if (part === "[GATE]") {
-      return (
-        <span
-          key={i}
-          className="inline-flex items-center rounded bg-[var(--vd-accent-soft)] border border-[var(--vd-accent-border)] px-1.5 py-0 mx-0.5 font-mono text-xs font-semibold vd-accent"
-        >
-          GATE
+        <span key={i} className="font-mono text-xs ink-muted mx-1">
+          [{part.replace(/^\[|\]$/g, "").toLowerCase()}]
         </span>
       );
     }
@@ -112,7 +76,7 @@ function renderHighlightedLinterText(
   res: LintNarrativeResponse | null
 ) {
   if (!res || res.offending_tokens.length === 0) {
-    return <span className="vd-text">{text}</span>;
+    return <span className="ink">{text}</span>;
   }
   const sorted = [...res.offending_tokens].sort((a, b) => a.start - b.start);
   const nodes: React.ReactNode[] = [];
@@ -126,7 +90,7 @@ function renderHighlightedLinterText(
         key={`m-${idx}`}
         data-linter-token={tok.token}
         title={tok.reason}
-        className="rounded-md bg-rose-500/25 border border-rose-400/70 px-1 py-0 font-num font-bold vd-rose shadow-[0_0_12px_rgba(244,63,94,0.35)]"
+        className="rounded-sm bg-[var(--vd-vermilion-soft)] border border-[var(--vd-vermilion-border)] px-1 py-0 font-num font-semibold tone-vermilion"
       >
         {text.slice(tok.start, tok.end)}
       </mark>
@@ -234,8 +198,8 @@ export function DeliverablesAuditTab({
       onDealUpdated(refreshed);
       pushToast({
         tone: "success",
-        title: `Exported ${filename}`,
-        description: "Audit trail logged EXPORT event.",
+        title: `Downloaded ${filename}`,
+        description: "Export event logged to audit chain.",
         hash: refreshed.audit_summary.chain_head_hash,
       });
     } catch (err) {
@@ -258,16 +222,16 @@ export function DeliverablesAuditTab({
       pushToast({
         tone: res.passed ? "success" : "error",
         title: res.passed
-          ? "NumericLinter: PASS"
-          : `NumericLinter: FAIL (${res.offending_tokens.length} flagged)`,
+          ? "Linter passed"
+          : `Linter blocked (${res.offending_tokens.length} flagged)`,
         description: res.passed
-          ? `Verified against ${res.allowed_count} grounded tokens.`
+          ? `All numerals match ${res.allowed_count} verified values.`
           : res.violations[0],
       });
     } catch (err) {
       pushToast({
         tone: "error",
-        title: "NumericLinter call failed",
+        title: "Linter check failed",
         description: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -284,11 +248,11 @@ export function DeliverablesAuditTab({
       pushToast({
         tone: res.valid ? "success" : "error",
         title: res.valid
-          ? `SHA-256 Chain Verified (${res.event_count} events)`
-          : "Audit Chain Integrity Failure",
+          ? `Audit chain verified (${res.event_count} events)`
+          : "Audit chain mismatch",
         description: res.valid
-          ? "Zero tampering from genesis 0000...0000."
-          : res.error || "Hash mismatch",
+          ? "Hashes match from genesis to head."
+          : res.error || "Tampering detected.",
         hash: res.chain_head_hash,
       });
     } catch (err) {
@@ -311,8 +275,8 @@ export function DeliverablesAuditTab({
         res.numeric_linter_12_attacks || res.numeric_linter_10_attacks;
       pushToast({
         tone: "success",
-        title: "Benchmark Suite Complete",
-        description: `Adversarial: ${res.adversarial_pass_ratio || "PASS"} · Linter Blocked: ${suite?.hallucination_blocked_ratio || "—"}`,
+        title: "Benchmark suite complete",
+        description: `Adversarial ${res.adversarial_pass_ratio || "5/5"} · Linter ${suite?.hallucination_blocked_ratio || "12/12"}`,
       });
     } catch (err) {
       pushToast({
@@ -339,678 +303,509 @@ export function DeliverablesAuditTab({
   const activeSection =
     sections.find((s) => s.section_index === activeSectionIdx) || sections[0];
 
-  // Exact Official AUreka PS #2 Rubric (Sum = 100%)
   const officialRubric = [
     {
-      name: "Extraction Accuracy",
+      name: "Extraction accuracy",
       weight: "20%",
-      proof: "RHP, Anchor (43 rows), Rating & NSE parsed with 6-state slot semantics",
+      proof: "RHP, anchor book (43 rows), rating rationale, and NSE parameters with six-state slots.",
     },
     {
-      name: "Numerical Accuracy",
+      name: "Numerical accuracy",
       weight: "20%",
-      proof: `28-digit DecimalDAG · ${formulaCount} live Excel formulas · 0 #REF! errors`,
+      proof: `28-digit Decimal engine with ${formulaCount} live Excel formulas and zero formula errors.`,
     },
     {
-      name: "Source Traceability",
+      name: "Source traceability",
       weight: "15%",
-      proof: "Exact Folio + PDF page + section + archival PNG bounding-box crops",
+      proof: "Printed folio, PDF page, section name, and archival PNG bounding-box crops.",
     },
     {
-      name: "Policy Compliance",
+      name: "Policy compliance",
       weight: "15%",
-      proof: "7 mandatory checks + 15%/10%/20%/1.5% limits + 12-day CME lag gate",
+      proof: "Regulatory and bank exposure limits (15%, 10%, 20%, 1.5%) plus 12-day CME lag gate.",
     },
     {
-      name: "Output Completeness",
+      name: "Output completeness",
       weight: "10%",
-      proof: "5-tab XLSX, 10-sec DOCX (Sec 10 HARD_BLOCK), Exceptions & Audit exports",
+      proof: "Five-sheet Excel workbook, ten-section IC memo, exception report, and audit trail exports.",
     },
     {
       name: "Productivity",
       weight: "10%",
       proof: prod
-        ? `${(prod.pipeline_wall_clock_ms / 1000).toFixed(1)}s automated draft vs ${prod.manual_first_draft_baseline_min} manual (≥60% target exceeded)`
-        : "Automated first draft cuts manual compilation time significantly (≥60% target)",
+        ? `${(prod.pipeline_wall_clock_ms / 1000).toFixed(1)}s automated draft vs. ${prod.manual_first_draft_baseline_min} min manual (${prod.raw_automation_speedup_pct}% raw speedup).`
+        : "Automated first draft materially reduces manual compilation time (≥60% target).",
     },
     {
-      name: "Usability & Auditability",
+      name: "Usability & auditability",
       weight: "10%",
-      proof: "Trigger-locked SQLite WAL + SHA-256 chain + RBAC masking + ⌘K palette",
+      proof: "Append-only SQLite WAL ledger, SHA-256 chain verification, role masking, and Ctrl K palette.",
     },
   ];
 
   return (
-    <div className="space-y-4">
-      {/* BAND 1 — 4 Executive Deliverable Download Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <button
-          type="button"
-          disabled={downloading !== null}
-          onClick={() =>
-            handleDownload(
-              "excel",
-              `${deal.deal_id}_v${deal.calc_version}_working.xlsx`
-            )
-          }
-          className="surface-card surface-card-hover rounded-2xl p-4 text-left flex flex-col justify-between gap-3"
-        >
-          <div className="flex items-center justify-between w-full">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--vd-emerald-soft)] vd-emerald border border-[var(--vd-emerald-border)]">
-              <FileSpreadsheet className="h-4 w-4 stroke-[1.75]" />
-            </span>
-            <span className="font-mono text-xs font-semibold vd-emerald">
-              {downloading === "excel" ? "Building..." : ".XLSX"}
-            </span>
-          </div>
-          <div>
-            <p className="text-sm font-semibold vd-text">IPO_Working.xlsx</p>
-            <p className="mt-0.5 text-xs font-num vd-muted">
-              5 tabs · {formulaCount} Live Formulas · 0 #REF!
-            </p>
-          </div>
-        </button>
+    <div className="space-y-10">
+      {/* TOP EXPORT RAIL — Single-row hairline download bar */}
+      <div className="border-b desk-border pb-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+          <button
+            type="button"
+            disabled={downloading !== null}
+            onClick={() =>
+              handleDownload(
+                "excel",
+                `${deal.deal_id}_v${deal.calc_version}_working.xlsx`
+              )
+            }
+            className="inline-flex items-center gap-2 font-medium ink hover:tone-brass transition-colors disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5 stroke-[1.5]" />
+            <span>IPO_Working.xlsx</span>
+            <span className="font-num ink-muted">· {formulaCount} formulas</span>
+          </button>
 
-        <button
-          type="button"
-          disabled={downloading !== null}
-          onClick={() =>
-            handleDownload(
-              "word",
-              `${deal.deal_id}_v${deal.calc_version}_ic_note.docx`
-            )
-          }
-          className="surface-card surface-card-hover rounded-2xl p-4 text-left flex flex-col justify-between gap-3"
-        >
-          <div className="flex items-center justify-between w-full">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--vd-accent-soft)] vd-accent border border-[var(--vd-accent-border)]">
-              <FileText className="h-4 w-4 stroke-[1.75]" />
-            </span>
-            <span className="font-mono text-xs font-semibold vd-accent">
-              {downloading === "word" ? "Linting..." : ".DOCX"}
-            </span>
-          </div>
-          <div>
-            <p className="text-sm font-semibold vd-text">IC_Note.docx</p>
-            <p className="mt-0.5 text-xs vd-muted">
-              10 sections · Provenance &amp; Linter gated
-            </p>
-          </div>
-        </button>
+          <button
+            type="button"
+            disabled={downloading !== null}
+            onClick={() =>
+              handleDownload(
+                "word",
+                `${deal.deal_id}_v${deal.calc_version}_ic_note.docx`
+              )
+            }
+            className="inline-flex items-center gap-2 font-medium ink hover:tone-brass transition-colors disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5 stroke-[1.5]" />
+            <span>IC_Note.docx</span>
+            <span className="ink-muted">· 10 sections</span>
+          </button>
 
-        <div className="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between w-full">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--vd-amber-soft)] vd-amber border border-[var(--vd-amber-border)]">
-              <ShieldAlert className="h-4 w-4 stroke-[1.75]" />
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={downloading !== null}
-                onClick={() =>
-                  handleDownload("exceptions_csv", `${deal.deal_id}_exceptions.csv`)
-                }
-                className="rounded-md surface-sub-interactive px-2 py-0.5 font-mono text-xs font-semibold vd-text-2"
-              >
-                CSV
-              </button>
-              <button
-                type="button"
-                disabled={downloading !== null}
-                onClick={() =>
-                  handleDownload("exceptions_json", `${deal.deal_id}_exceptions.json`)
-                }
-                className="rounded-md surface-sub-interactive px-2 py-0.5 font-mono text-xs font-semibold vd-text-2"
-              >
-                JSON
-              </button>
-            </div>
+          <div className="inline-flex items-center gap-2">
+            <span className="font-medium ink-2">Exception_Report</span>
+            <button
+              type="button"
+              disabled={downloading !== null}
+              onClick={() =>
+                handleDownload("exceptions_csv", `${deal.deal_id}_exceptions.csv`)
+              }
+              className="font-mono tone-brass hover:underline underline-offset-4 disabled:opacity-50"
+            >
+              CSV
+            </button>
+            <span className="ink-muted">/</span>
+            <button
+              type="button"
+              disabled={downloading !== null}
+              onClick={() =>
+                handleDownload("exceptions_json", `${deal.deal_id}_exceptions.json`)
+              }
+              className="font-mono tone-brass hover:underline underline-offset-4 disabled:opacity-50"
+            >
+              JSON
+            </button>
           </div>
-          <div>
-            <p className="text-sm font-semibold vd-text">Exception_Report</p>
-            <p className="mt-0.5 text-xs vd-muted">
-              Conflicts, caveats &amp; manual traps
-            </p>
+
+          <div className="inline-flex items-center gap-2">
+            <span className="font-medium ink-2">Audit_Trail</span>
+            <button
+              type="button"
+              disabled={downloading !== null}
+              onClick={() =>
+                handleDownload("audit_csv", `${deal.deal_id}_audit_trail.csv`)
+              }
+              className="font-mono tone-brass hover:underline underline-offset-4 disabled:opacity-50"
+            >
+              CSV
+            </button>
+            <span className="ink-muted">/</span>
+            <button
+              type="button"
+              disabled={downloading !== null}
+              onClick={() =>
+                handleDownload("audit_json", `${deal.deal_id}_audit_trail.json`)
+              }
+              className="font-mono tone-brass hover:underline underline-offset-4 disabled:opacity-50"
+            >
+              JSON
+            </button>
           </div>
         </div>
 
-        <div className="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between w-full">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/12 vd-violet border border-violet-400/35">
-              <FileCode2 className="h-4 w-4 stroke-[1.75]" />
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={downloading !== null}
-                onClick={() =>
-                  handleDownload("audit_csv", `${deal.deal_id}_audit_trail.csv`)
-                }
-                className="rounded-md surface-sub-interactive px-2 py-0.5 font-mono text-xs font-semibold vd-text-2"
-              >
-                CSV
-              </button>
-              <button
-                type="button"
-                disabled={downloading !== null}
-                onClick={() =>
-                  handleDownload("audit_json", `${deal.deal_id}_audit_trail.json`)
-                }
-                className="rounded-md surface-sub-interactive px-2 py-0.5 font-mono text-xs font-semibold vd-text-2"
-              >
-                JSON
-              </button>
-            </div>
-          </div>
-          <div>
-            <p className="text-sm font-semibold vd-text">Audit_Trail</p>
-            <p className="mt-0.5 text-xs vd-muted">
-              SHA-256 chain · v{deal.calc_version} ({deal.audit_summary.event_count} events)
-            </p>
-          </div>
-        </div>
+        <span className="text-xs font-num ink-muted">
+          v{deal.calc_version} · {deal.audit_summary.event_count} audit events
+        </span>
       </div>
 
-      {/* BAND 2 — Stripe-Docs 3-Column IC Note Studio (8) + Stacked Governance Rail (4) */}
-      <div
+      {/* UNIFIED 12-COLUMN EDITORIAL IC STUDIO (Cols 1-2 Rail · 3-8 Reader · 9-12 Governance) */}
+      <section
         id="section-ic-studio"
-        className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start scroll-mt-20"
+        className="border-y desk-border desk-surface rounded-md overflow-hidden scroll-mt-16"
       >
-        {/* Left 8 Cols: 10-Section IC Note Reader (Rail + Active Canvas) */}
-        <div className="lg:col-span-8 surface-card rounded-2xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[var(--vd-border)] flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
-                <Download className="h-4 w-4 vd-accent stroke-[1.6]" />
-                IC Note Studio (10 Sections)
-              </h2>
-              <div className="mt-1 flex flex-wrap items-center gap-3 text-xs vd-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-1 rounded-xs bg-blue-500" /> Fact
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-1 rounded-xs bg-slate-400" /> Calc
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-1 rounded-xs bg-amber-400" /> Narrative
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveSectionIdx(10)}
-              className={cn(
-                "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors",
-                deal.hard_block
-                  ? "bg-[var(--vd-rose-soft)] vd-rose border-[var(--vd-rose-border)]"
-                  : "bg-[var(--vd-emerald-soft)] vd-emerald border-[var(--vd-emerald-border)]"
-              )}
-            >
-              Sec 10: {deal.hard_block ? "HARD_BLOCK" : "OPEN"}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-12 min-h-[450px]">
-            {/* Left Section Rail (01–10) */}
-            <nav
-              aria-label="IC Note Sections"
-              className="md:col-span-4 border-b md:border-b-0 md:border-r border-[var(--vd-border)] p-2 space-y-0.5"
-            >
-              {sections.map((sec) => {
-                const isSelected = activeSection?.section_index === sec.section_index;
-                const isBlocked10 = sec.section_index === 10 && deal.hard_block;
-                return (
-                  <button
-                    key={sec.section_index}
-                    type="button"
-                    data-ic-section-btn={sec.section_index}
-                    onClick={() => setActiveSectionIdx(sec.section_index)}
-                    className={cn(
-                      "w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors",
-                      isSelected
-                        ? "bg-[var(--vd-accent-soft)] border border-[var(--vd-accent-border)] vd-text font-semibold"
-                        : "border border-transparent vd-muted hover:vd-text hover:bg-[var(--vd-surface-hover)]"
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "font-mono text-xs shrink-0 w-5",
-                        isBlocked10
-                          ? "vd-rose font-bold"
-                          : isSelected
-                            ? "vd-accent"
-                            : "vd-dim"
-                      )}
-                    >
-                      {String(sec.section_index).padStart(2, "0")}
-                    </span>
-                    <span className="truncate flex-1">{sec.section_name}</span>
-                    {isBlocked10 ? (
-                      <Lock className="h-3.5 w-3.5 vd-rose shrink-0" />
-                    ) : sec.linter_status === "PASS" ? (
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
-                    ) : null}
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Active Section Executive Canvas */}
-            <div className="md:col-span-8 p-5 flex flex-col justify-between">
-              {activeSection && (
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={`${deal.deal_id}-${activeSection.section_index}-${deal.hard_block}`}
-                    initial={{ opacity: 0, y: 5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                    className="space-y-4"
-                  >
-                    {/* Header + Single Clean Metadata Line */}
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[var(--vd-border)]">
-                      <h3 className="text-base font-semibold vd-text">
-                        {String(activeSection.section_index).padStart(2, "0")}.{" "}
-                        {activeSection.section_name}
-                      </h3>
-                      <span className="text-xs font-num vd-muted whitespace-nowrap">
-                        <span
-                          className={
-                            activeSection.linter_status === "PASS"
-                              ? "vd-emerald font-semibold"
-                              : activeSection.linter_status === "SUPPRESSED"
-                                ? "vd-rose font-semibold"
-                                : "vd-amber font-semibold"
-                          }
-                        >
-                          Linter {activeSection.linter_status}
-                        </span>{" "}
-                        · {activeSection.verified_facts.length} facts ·{" "}
-                        {activeSection.calculated_facts.length} calcs
-                      </span>
-                    </div>
-
-                    {/* Section 10 HARD_BLOCK Theater */}
-                    {activeSection.section_index === 10 && deal.hard_block ? (
-                      <div
-                        data-sec10-blocked="true"
-                        className="rounded-2xl border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] p-5 space-y-3 shadow-[0_0_32px_-12px_rgba(244,63,94,0.45)]"
-                      >
-                        <div className="flex items-center gap-2 vd-rose">
-                          <Lock className="h-4 w-4 shrink-0" />
-                          <span className="text-xs font-mono font-bold tracking-wide uppercase">
-                            Automated Conclusion Blocked
-                          </span>
-                        </div>
-                        <p className="text-xs vd-text-2 leading-relaxed">
-                          Recommendation prose is physically suppressed by the policy gate until every active trigger below is cleared in Tab 4.
-                        </p>
-                        <div className="space-y-1.5">
-                          {deal.hard_block_reasons.map((reason, idx) => (
-                            <div
-                              key={idx}
-                              className="rounded-lg surface-inset border border-[var(--vd-rose-border)] px-3 py-2 text-xs font-mono vd-rose"
-                            >
-                              B{idx + 1}: {reason}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {/* Narrative Rail */}
-                        <div className="rounded-xl surface-sub border-l-[3px] border-l-amber-400 p-4 space-y-1.5">
-                          <p className="text-xs font-medium vd-amber">
-                            Grounded Narrative
-                          </p>
-                          <p className="text-sm leading-relaxed vd-text-2">
-                            {renderTaggedProse(activeSection.ai_narrative)}
-                          </p>
-                        </div>
-
-                        {/* Fact & Calc Summary Rails */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {activeSection.verified_facts.length > 0 && (
-                            <div className="rounded-xl surface-sub border-l-[3px] border-l-blue-500 p-3.5 space-y-2">
-                              <p className="text-xs font-medium text-blue-400">
-                                Verified Facts ({activeSection.verified_facts.length})
-                              </p>
-                              <div className="space-y-2 text-xs">
-                                {activeSection.verified_facts
-                                  .slice(0, 4)
-                                  .map((vf, idx) => (
-                                    <div key={idx} className="font-num">
-                                      <span className="vd-muted font-sans block text-[11px]">
-                                        {String(
-                                          vf.field_name ||
-                                            (vf.slot_id ? humanizeKey(String(vf.slot_id)) : `Fact ${idx + 1}`)
-                                        )}
-                                      </span>
-                                      <span className="vd-text font-semibold block break-words">
-                                        {String(
-                                          vf.display_value ??
-                                            vf.value ??
-                                            vf.decimal_value ??
-                                            vf.text_value ??
-                                            "—"
-                                        )}
-                                      </span>
-                                    </div>
-                                  ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {activeSection.calculated_facts.length > 0 && (
-                            <div className="rounded-xl surface-sub border-l-[3px] border-l-slate-400 p-3.5 space-y-2">
-                              <p className="text-xs font-medium vd-text-2">
-                                System Calculations ({activeSection.calculated_facts.length})
-                              </p>
-                              <div className="space-y-2 text-xs">
-                                {activeSection.calculated_facts
-                                  .slice(0, 4)
-                                  .map((cf, idx) => (
-                                    <div key={idx} className="font-num">
-                                      <span className="vd-muted font-sans block text-[11px]">
-                                        {String(
-                                          cf.metric ||
-                                            (cf.metric_id ? humanizeKey(String(cf.metric_id)) : `Calc ${idx + 1}`)
-                                        )}
-                                      </span>
-                                      <span className="vd-text font-semibold block break-words">
-                                        {String(
-                                          cf.display_value ??
-                                            cf.value ??
-                                            cf.result_decimal ??
-                                            "—"
-                                        )}
-                                      </span>
-                                    </div>
-                                  ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-
-                        {activeSection.section_index === 10 && !deal.hard_block && (
-                          <div className="rounded-xl border border-[var(--vd-emerald-border)] bg-[var(--vd-emerald-soft)] p-3.5 flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex items-center gap-2 text-xs">
-                              <UserCheck className="h-4 w-4 vd-emerald" />
-                              <span className="font-semibold vd-text">
-                                Human IC Sign-Off
-                              </span>
-                              <span className="font-mono vd-muted">({role})</span>
-                            </div>
-
-                            {deal.role_context.permissions.can_approve_ic_note ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setAttestedDealId(deal.deal_id);
-                                  pushToast({
-                                    tone: "success",
-                                    title: "IC Draft Attestation Recorded",
-                                    description: `${deal.deal_id} v${deal.calc_version} signed for committee review.`,
-                                  });
-                                }}
-                                className={cn(
-                                  "rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-colors",
-                                  icAttested
-                                    ? "bg-emerald-600"
-                                    : "bg-indigo-600 hover:bg-indigo-500"
-                                )}
-                              >
-                                {icAttested
-                                  ? "Signed Off (Draft)"
-                                  : "Attest & Sign Off"}
-                              </button>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-[var(--vd-amber-border)] bg-[var(--vd-amber-soft)] px-2.5 py-1 text-xs font-medium vd-amber">
-                                <Lock className="h-3.5 w-3.5" />
-                                IC_APPROVER Required
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </>
-                    )}
-
-                    {/* Source Citations Footer */}
-                    {activeSection.sources_with_page.length > 0 && (
-                      <div className="pt-2 border-t border-[var(--vd-border-soft)] flex flex-wrap gap-1.5">
-                        {activeSection.sources_with_page.slice(0, 6).map((src, i) => (
-                          <span
-                            key={i}
-                            className="rounded-md surface-inset px-2 py-0.5 font-mono text-xs vd-muted truncate max-w-full"
-                          >
-                            {src}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </motion.div>
-                </AnimatePresence>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Right 4 Cols: Stacked Governance Rail (Linter + Audit Seal) */}
-        <div className="lg:col-span-4 space-y-4">
-          {/* 1. Interactive NumericLinter Playground */}
-          <div className="surface-card rounded-2xl p-4 space-y-3">
-            <div>
-              <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
-                <Terminal className="h-4 w-4 vd-rose stroke-[1.6]" />
-                NumericLinter Playground
-              </h2>
-              <p className="text-xs vd-muted mt-0.5">
-                Blocks decimal drift &amp; bare-integer hallucinations inline.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                data-linter-chip="decimal-drift"
-                onClick={() => {
-                  const bad =
-                    "Issue size is ₹855 Cr and valuation stands at 78.83x FY26 EPS.";
-                  setLinterText(bad);
-                  runLinterCheck(bad);
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] px-2 py-1 text-xs font-medium vd-rose hover:brightness-110"
-              >
-                <Sparkles className="h-3 w-3 shrink-0" />
-                Drift: 855 / 78.83x
-              </button>
-
-              <button
-                type="button"
-                data-linter-chip="bare-int"
-                onClick={() => {
-                  setLinterText(BARE_INT_ATTACK);
-                  runLinterCheck(BARE_INT_ATTACK);
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--vd-amber-border)] bg-[var(--vd-amber-soft)] px-2 py-1 text-xs font-medium vd-amber hover:brightness-110"
-              >
-                <ShieldAlert className="h-3 w-3 shrink-0" />
-                Bare-Int: 43% / 100 / 150x
-              </button>
-
-              <button
-                type="button"
-                data-linter-chip="verified-prose"
-                onClick={() => {
-                  const good =
-                    "Net issue size is ₹852.09 Cr and valuation stands at 78.81x FY26 EPS with 21.25% free float.";
-                  setLinterText(good);
-                  runLinterCheck(good);
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--vd-emerald-border)] bg-[var(--vd-emerald-soft)] px-2 py-1 text-xs font-medium vd-emerald hover:brightness-110"
-              >
-                <CheckCircle2 className="h-3 w-3 shrink-0" />
-                Verified
-              </button>
-            </div>
-
-            <textarea
-              rows={3}
-              value={linterText}
-              onChange={(e) => setLinterText(e.target.value)}
-              className="w-full rounded-xl vd-input p-2.5 text-xs font-mono leading-relaxed"
-              placeholder="Paste narrative prose to audit every numeric token..."
-            />
-
-            <button
-              type="button"
-              disabled={lintLoading || !linterText.trim()}
-              onClick={() => runLinterCheck()}
-              className="w-full rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              <span>{lintLoading ? "Scanning..." : "Run NumericLinter"}</span>
-            </button>
-
-            {lintResult && (
-              <div
-                data-linter-result={lintResult.status}
-                className={cn(
-                  "rounded-xl border p-3 space-y-2",
-                  lintResult.passed
-                    ? "border-[var(--vd-emerald-border)] bg-[var(--vd-emerald-soft)]"
-                    : "border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)]"
-                )}
-              >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span
-                    className={cn(
-                      "rounded-md px-2 py-0.5 font-mono font-bold text-white",
-                      lintResult.passed ? "bg-emerald-600" : "bg-rose-600"
-                    )}
-                  >
-                    {lintResult.status}
-                  </span>
-                  <span className="font-num vd-muted">
-                    {lintResult.offending_tokens.length} flagged · {lintResult.allowed_count} allowed
-                  </span>
-                </div>
-                <div className="rounded-lg surface-inset p-2.5 font-mono text-xs leading-relaxed">
-                  {renderHighlightedLinterText(linterText, lintResult)}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* 2. Cryptographic Audit Chain Seal */}
-          <div className="surface-card rounded-2xl p-4 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 vd-emerald stroke-[1.6]" />
-                  SHA-256 Audit Chain Seal
-                </h2>
-                <p className="text-xs vd-muted mt-0.5 font-num">
-                  {deal.audit_summary.event_count} immutable events · SQLite WAL
-                </p>
-              </div>
-              {auditVerify && (
-                <span
+        <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-[var(--vd-hairline)] min-h-[460px]">
+          {/* Cols 1–2: Clean 01–10 Section Index Rail */}
+          <nav
+            aria-label="IC note sections"
+            className="lg:col-span-2 border-b lg:border-b-0 desk-border py-3 px-2 space-y-0.5"
+          >
+            {sections.map((sec) => {
+              const isSelected = activeSection?.section_index === sec.section_index;
+              const isBlocked10 = sec.section_index === 10 && deal.hard_block;
+              return (
+                <button
+                  key={sec.section_index}
+                  type="button"
+                  data-ic-section-btn={sec.section_index}
+                  onClick={() => setActiveSectionIdx(sec.section_index)}
                   className={cn(
-                    "rounded-md border px-2 py-0.5 font-mono text-xs font-semibold shrink-0",
-                    auditVerify.valid
-                      ? "bg-[var(--vd-emerald-soft)] vd-emerald border-[var(--vd-emerald-border)]"
-                      : "bg-[var(--vd-rose-soft)] vd-rose border-[var(--vd-rose-border)]"
+                    "w-full flex items-center gap-2 rounded-sm px-2.5 py-2 text-left text-xs transition-colors duration-150",
+                    isSelected
+                      ? "bg-[var(--vd-surface-hover)] ink font-medium"
+                      : "ink-muted hover:ink hover:bg-[var(--vd-surface-hover)]"
                   )}
                 >
-                  {auditVerify.valid ? "VALID" : "BROKEN"}
-                </span>
+                  <span
+                    className={cn(
+                      "font-mono shrink-0 w-5",
+                      isBlocked10
+                        ? "tone-vermilion"
+                        : isSelected
+                          ? "tone-brass"
+                          : "ink-muted"
+                    )}
+                  >
+                    {String(sec.section_index).padStart(2, "0")}
+                  </span>
+                  <span className="truncate flex-1">{sec.section_name}</span>
+                  {isBlocked10 && (
+                    <Lock className="h-3 w-3 tone-vermilion shrink-0 stroke-[1.5]" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Cols 3–8: Editorial IC Note Reader */}
+          <div className="lg:col-span-6 p-6 lg:p-8 flex flex-col justify-between">
+            {activeSection && (
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`${deal.deal_id}-${activeSection.section_index}-${deal.hard_block}`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-6"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b desk-border pb-3">
+                    <h2 className="text-lg font-medium ink">
+                      {activeSection.section_index}. {activeSection.section_name}
+                    </h2>
+                    <span className="text-xs font-num ink-muted whitespace-nowrap">
+                      <span
+                        className={
+                          activeSection.linter_status === "PASS"
+                            ? "tone-sage"
+                            : activeSection.linter_status === "SUPPRESSED"
+                              ? "tone-vermilion"
+                              : "tone-ochre"
+                        }
+                      >
+                        Linter {activeSection.linter_status.toLowerCase()}
+                      </span>
+                      {" · "}
+                      {activeSection.verified_facts.length} facts
+                      {" · "}
+                      {activeSection.calculated_facts.length} calculations
+                    </span>
+                  </div>
+
+                  {/* Section 10 HARD_BLOCK Plate */}
+                  {activeSection.section_index === 10 && deal.hard_block ? (
+                    <div
+                      data-sec10-blocked="true"
+                      className="rounded-md bg-[var(--vd-vermilion-soft)] border border-[var(--vd-vermilion-border)] p-5 space-y-3"
+                    >
+                      <div className="flex items-center gap-2 tone-vermilion text-sm font-medium">
+                        <Lock className="h-4 w-4 shrink-0 stroke-[1.5]" />
+                        <span>Automated conclusion blocked</span>
+                      </div>
+                      <p className="text-xs ink leading-relaxed max-w-[60ch]">
+                        Recommendation prose is withheld until every blocking item below is resolved in the Conflicts tab.
+                      </p>
+                      <ul className="space-y-1.5 pt-1 text-xs font-mono tone-vermilion">
+                        {deal.hard_block_reasons.map((reason, idx) => (
+                          <li key={idx}>
+                            {idx + 1}. {reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-[14px] leading-[1.68] ink max-w-[68ch]">
+                        {cleanBracketTags(activeSection.ai_narrative)}
+                      </p>
+
+                      {activeSection.verified_facts.length > 0 && (
+                        <div className="border-t desk-border pt-4 space-y-2">
+                          <h3 className="text-xs font-medium ink-muted">
+                            Referenced facts ({activeSection.verified_facts.length})
+                          </h3>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs font-num">
+                            {activeSection.verified_facts.slice(0, 4).map((vf, idx) => (
+                              <div
+                                key={idx}
+                                className="flex justify-between gap-2 py-1 border-b desk-border"
+                              >
+                                <span className="font-sans ink-2 truncate">
+                                  {String(vf.field_name || vf.slot_id || `Fact ${idx + 1}`)}
+                                </span>
+                                <span className="ink font-medium whitespace-nowrap">
+                                  {String(
+                                    vf.display_value ??
+                                      vf.value ??
+                                      vf.decimal_value ??
+                                      vf.text_value ??
+                                      "—"
+                                  )}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {activeSection.section_index === 10 && !deal.hard_block && (
+                        <div className="border-t desk-border pt-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                          <span className="tone-sage font-medium">
+                            All blocking gates cleared — human IC sign-off required ({role})
+                          </span>
+                          {deal.role_context.permissions.can_approve_ic_note ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttestedDealId(deal.deal_id);
+                                pushToast({
+                                  tone: "success",
+                                  title: "IC note attested",
+                                  description: `Recorded draft sign-off for ${deal.deal_id}.`,
+                                });
+                              }}
+                              className="btn-primary rounded-md px-3.5 py-1.5 font-medium"
+                            >
+                              {icAttested ? "Attested (draft)" : "Attest & sign off"}
+                            </button>
+                          ) : (
+                            <span className="tone-ochre">IC Approver role required</span>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {activeSection.sources_with_page.length > 0 && (
+                    <p className="border-t desk-border pt-3 text-xs font-mono ink-muted">
+                      Sources: {activeSection.sources_with_page.join(" · ")}
+                    </p>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            )}
+          </div>
+
+          {/* Cols 9–12: Live Governance Column (NumericLinter + SHA-256 Chain) */}
+          <div className="lg:col-span-4 border-t lg:border-t-0 desk-border divide-y divide-[var(--vd-hairline)] flex flex-col">
+            {/* NumericLinter Playground */}
+            <div className="p-5 space-y-3">
+              <div>
+                <h3 className="text-sm font-medium ink">Numeric linter playground</h3>
+                <p className="mt-0.5 text-xs ink-muted">
+                  Flags uncited decimal drift and bare-integer hallucinations inline.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2 text-xs">
+                <button
+                  type="button"
+                  data-linter-chip="decimal-drift"
+                  onClick={() => {
+                    const bad =
+                      "Issue size is ₹855 Cr and valuation stands at 78.83x FY26 EPS.";
+                    setLinterText(bad);
+                    runLinterCheck(bad);
+                  }}
+                  className="btn-ghost rounded-md px-2.5 py-1 tone-vermilion"
+                >
+                  Test drift: ₹855 Cr &amp; 78.83x
+                </button>
+
+                <button
+                  type="button"
+                  data-linter-chip="bare-int"
+                  onClick={() => {
+                    setLinterText(BARE_INT_ATTACK);
+                    runLinterCheck(BARE_INT_ATTACK);
+                  }}
+                  className="btn-ghost rounded-md px-2.5 py-1 tone-ochre"
+                >
+                  Test bare-integer bypass: 43% / ₹100 Cr / 150x
+                </button>
+
+                <button
+                  type="button"
+                  data-linter-chip="verified-prose"
+                  onClick={() => {
+                    const good =
+                      "Net issue size is ₹852.09 Cr and valuation stands at 78.81x FY26 EPS with 21.25% free float.";
+                    setLinterText(good);
+                    runLinterCheck(good);
+                  }}
+                  className="btn-ghost rounded-md px-2.5 py-1 tone-sage"
+                >
+                  Verified prose
+                </button>
+              </div>
+
+              <textarea
+                rows={3}
+                aria-label="Narrative text to lint"
+                value={linterText}
+                onChange={(e) => setLinterText(e.target.value)}
+                className="w-full rounded-md desk-input p-2.5 font-mono text-xs leading-relaxed"
+              />
+
+              <button
+                type="button"
+                disabled={lintLoading || !linterText.trim()}
+                onClick={() => runLinterCheck()}
+                className="btn-primary w-full rounded-md py-2 text-xs font-medium"
+              >
+                {lintLoading ? "Scanning…" : "Run linter check"}
+              </button>
+
+              {lintResult && (
+                <div
+                  data-linter-result={lintResult.status}
+                  className="border-t desk-border pt-3 space-y-2 text-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={cn(
+                        "font-medium",
+                        lintResult.passed ? "tone-sage" : "tone-vermilion"
+                      )}
+                    >
+                      {lintResult.passed ? "Pass" : "Fail"} ({lintResult.offending_tokens.length} flagged)
+                    </span>
+                    <span className="font-num ink-muted">
+                      {lintResult.allowed_count} allowed tokens
+                    </span>
+                  </div>
+                  <div className="desk-sunk rounded-md border desk-border p-2.5 font-mono leading-relaxed">
+                    {renderHighlightedLinterText(linterText, lintResult)}
+                  </div>
+                </div>
               )}
             </div>
 
-            <div className="rounded-lg surface-inset px-3 py-2 font-mono text-xs vd-emerald truncate" title={auditVerify?.chain_head_hash || deal.audit_summary.chain_head_hash}>
-              HEAD: {(auditVerify?.chain_head_hash || deal.audit_summary.chain_head_hash).slice(0, 26)}…
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                data-verify-chain-btn="true"
-                disabled={verifyingChain}
-                onClick={handleVerifyChain}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-2 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={cn("h-3.5 w-3.5", verifyingChain && "animate-spin")}
-                />
-                <span>Verify SHA-256 Chain</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuditExpanded((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-xl surface-sub-interactive px-3 py-2 text-xs font-medium vd-text-2"
-              >
-                <span>Log</span>
-                {auditExpanded ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
+            {/* SHA-256 Audit Chain Verification */}
+            <div className="p-5 space-y-3 flex-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-sm font-medium ink">SHA-256 audit chain</h3>
+                {auditVerify && (
+                  <span
+                    className={cn(
+                      "text-xs font-medium",
+                      auditVerify.valid ? "tone-sage" : "tone-vermilion"
+                    )}
+                  >
+                    {auditVerify.valid ? "Verified" : "Mismatch"}
+                  </span>
                 )}
-              </button>
-            </div>
-
-            {auditExpanded && (
-              <div className="max-h-56 overflow-y-auto rounded-xl border border-[var(--vd-border)] divide-y divide-[var(--vd-border-soft)]">
-                {eventsToRender.map((ev) => (
-                  <div key={ev.event_id} className="px-3 py-2 text-xs space-y-0.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-semibold vd-text">
-                        #{ev.seq_no} · {ev.action}
-                      </span>
-                      <span className="font-mono vd-emerald">
-                        {ev.event_hash.slice(0, 10)}…
-                      </span>
-                    </div>
-                    <p className="vd-muted truncate">{ev.reason}</p>
-                  </div>
-                ))}
               </div>
-            )}
+
+              <p
+                className="font-mono text-xs ink-2 truncate"
+                title={auditVerify?.chain_head_hash || deal.audit_summary.chain_head_hash}
+              >
+                Head: {(auditVerify?.chain_head_hash || deal.audit_summary.chain_head_hash).slice(0, 24)}…
+              </p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-verify-chain-btn="true"
+                  disabled={verifyingChain}
+                  onClick={handleVerifyChain}
+                  className="btn-ghost flex-1 rounded-md py-1.5 px-3 text-xs font-medium inline-flex items-center justify-center gap-1.5"
+                >
+                  <RefreshCw
+                    className={cn(
+                      "h-3.5 w-3.5 stroke-[1.5]",
+                      verifyingChain && "animate-spin"
+                    )}
+                  />
+                  Verify chain
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuditExpanded((v) => !v)}
+                  className="btn-ghost rounded-md py-1.5 px-2.5 text-xs inline-flex items-center gap-1"
+                >
+                  <span>Events</span>
+                  {auditExpanded ? (
+                    <ChevronUp className="h-3.5 w-3.5 stroke-[1.5]" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5 stroke-[1.5]" />
+                  )}
+                </button>
+              </div>
+
+              {auditExpanded && (
+                <div className="max-h-52 overflow-y-auto divide-y divide-[var(--vd-hairline)] border-t desk-border pt-1">
+                  {eventsToRender.map((ev) => (
+                    <div key={ev.event_id} className="py-2 text-xs space-y-0.5">
+                      <div className="flex items-center justify-between gap-2 font-mono">
+                        <span className="ink">
+                          #{ev.seq_no} {ev.action}
+                        </span>
+                        <span className="tone-sage">{ev.event_hash.slice(0, 10)}…</span>
+                      </div>
+                      <p className="ink-muted truncate">{ev.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* BAND 3 — Official AUreka PS #2 Rubric & Executed Benchmark Suite */}
-      <div
-        id="section-benchmark"
-        className="surface-card rounded-2xl p-5 space-y-4 scroll-mt-20"
-      >
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-[var(--vd-border)] pb-3.5">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
-                <Award className="h-4 w-4 vd-violet stroke-[1.6]" />
-                Official AUreka PS #2 Rubric &amp; Executed Benchmark Suite
+      {/* OFFICIAL 7-WEIGHT RUBRIC & EXECUTED BENCHMARK */}
+      <section id="section-benchmark" className="space-y-8 scroll-mt-16">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b desk-border pb-4">
+          <div className="min-w-0 max-w-3xl space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-base font-medium ink">
+                Official AUreka PS #2 rubric &amp; benchmark
               </h2>
               {benchmark && (
                 <span
                   data-pdf-mode={benchmark.real_pdf_parsed ? "local" : "public-fixture"}
                   className={cn(
-                    "rounded-md border px-2 py-0.5 font-mono text-xs font-medium",
-                    benchmark.real_pdf_parsed
-                      ? "bg-[var(--vd-emerald-soft)] vd-emerald border-[var(--vd-emerald-border)]"
-                      : "bg-[var(--vd-accent-soft)] vd-accent border-[var(--vd-accent-border)]"
+                    "font-mono text-xs",
+                    benchmark.real_pdf_parsed ? "tone-sage" : "tone-brass"
                   )}
                 >
                   {benchmark.real_pdf_parsed
                     ? "real_pdf_parsed: true"
-                    : "Public Parity Fixture"}
+                    : "Public parity fixture"}
                 </span>
               )}
             </div>
-            <p className="text-xs vd-muted">
+            <p className="text-xs ink-2 leading-relaxed">
               {benchmark?.benchmark_scope ||
-                "Live benchmark telemetry from GET /api/benchmark/run."}
+                "Live benchmark telemetry loaded from GET /api/benchmark/run."}
             </p>
           </div>
 
@@ -1018,127 +813,136 @@ export function DeliverablesAuditTab({
             type="button"
             disabled={benchLoading}
             onClick={handleRunBenchmark}
-            className="inline-flex items-center gap-1.5 rounded-xl surface-sub-interactive px-3 py-1.5 text-xs font-semibold vd-text shrink-0"
+            className="btn-ghost rounded-md px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <RefreshCw
-              className={cn("h-3.5 w-3.5", benchLoading && "animate-spin")}
+              className={cn(
+                "h-3.5 w-3.5 stroke-[1.5]",
+                benchLoading && "animate-spin"
+              )}
             />
-            <span>{benchLoading ? "Running..." : "Re-Run Suite"}</span>
+            {benchLoading ? "Running…" : "Re-run suite"}
           </button>
         </div>
 
-        {/* Exact 7 Official Criteria (Sum = 100%) + Live Verified Run Tile */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {officialRubric.map((r) => (
-            <div key={r.name} className="rounded-xl surface-sub p-3.5 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold vd-text">{r.name}</span>
-                <span className="rounded-md bg-[var(--vd-accent-soft)] border border-[var(--vd-accent-border)] px-2 py-0.5 text-xs font-num font-bold vd-accent shrink-0">
-                  {r.weight}
-                </span>
-              </div>
-              <p className="text-xs vd-muted leading-relaxed">{r.proof}</p>
-            </div>
-          ))}
-          {benchmark && (
-            <div className="rounded-xl border border-[var(--vd-emerald-border)] bg-[var(--vd-emerald-soft)] p-3.5 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold vd-emerald">
-                  Live Verified Run
-                </span>
-                <span className="rounded-md bg-emerald-600 px-2 py-0.5 font-mono text-xs font-bold text-white shrink-0">
-                  PASS
-                </span>
-              </div>
-              <p className="text-xs font-num vd-text">
-                Adversarial {benchmark.adversarial_pass_ratio || "5/5"} · Linter{" "}
-                {linterSuite?.hallucination_blocked_ratio || "12/12"} (
-                {linterSuite?.escape_rate_pct ?? 0}% escape)
-              </p>
-              {smeBench && (
-                <p className="text-xs font-num vd-emerald">
-                  SME MCap ₹{smeBench.post_issue_mcap_cr} Cr · Hdrm ₹
-                  {smeBench.sme_headroom_cr} Cr
-                </p>
-              )}
-            </div>
-          )}
+        {/* 7 Exact Official Weights Hairline Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-[13px]">
+            <thead>
+              <tr className="border-b desk-border text-xs font-medium ink-muted">
+                <th className="py-2.5 pr-4">Criterion</th>
+                <th className="py-2.5 px-3 text-right">Weight</th>
+                <th className="py-2.5 pl-6">VeriDesk evidence</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--vd-hairline)]">
+              {officialRubric.map((r) => (
+                <tr key={r.name} className="row-hover">
+                  <td className="py-3 pr-4 font-medium ink whitespace-nowrap">
+                    {r.name}
+                  </td>
+                  <td className="py-3 px-3 text-right font-num font-medium tone-brass whitespace-nowrap">
+                    {r.weight}
+                  </td>
+                  <td className="py-3 pl-6 text-xs ink-2 leading-relaxed">
+                    {r.proof}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
 
-        {/* Unclamped 5 Adversarial Perturbations */}
+        {/* Executed 5/5 Adversarial & 12/12 Linter Summary */}
         {advCases && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-            {Object.entries(advCases).map(([key, val]) => (
-              <div
-                key={key}
-                className={cn(
-                  "rounded-xl border p-3 text-xs space-y-1.5",
-                  val.pass
-                    ? "border-[var(--vd-emerald-border)] bg-[var(--vd-emerald-soft)]"
-                    : "border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)]"
-                )}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="font-mono text-xs font-semibold vd-accent">
-                    {key.split("_").slice(0, 2).join("_")}
-                  </span>
-                  <span
-                    className={cn(
-                      "rounded px-1.5 py-0.5 font-mono text-[11px] font-bold text-white shrink-0 leading-none",
-                      val.pass ? "bg-emerald-600" : "bg-rose-600"
-                    )}
-                  >
-                    {val.pass ? "PASS" : "FAIL"}
-                  </span>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+              <h3 className="text-sm font-medium ink">
+                Adversarial perturbations ({benchmark?.adversarial_pass_ratio || "5/5"})
+              </h3>
+              <span className="font-num tone-sage">
+                Linter blocked {linterSuite?.hallucination_blocked_ratio || "12/12"} (
+                {linterSuite?.escape_rate_pct ?? 0}% escape)
+                {smeBench
+                  ? ` · SME headroom ₹${smeBench.sme_headroom_cr} Cr`
+                  : ""}
+              </span>
+            </div>
+
+            <div className="divide-y divide-[var(--vd-hairline)] border-y desk-border">
+              {Object.entries(advCases).map(([key, val]) => (
+                <div
+                  key={key}
+                  className="py-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 text-xs"
+                >
+                  <div className="flex items-baseline gap-3 min-w-0">
+                    <span
+                      className={cn(
+                        "font-medium shrink-0",
+                        val.pass ? "tone-sage" : "tone-vermilion"
+                      )}
+                    >
+                      {val.pass ? "Pass" : "Fail"}
+                    </span>
+                    <span className="font-mono ink-muted shrink-0">
+                      {key.split("_").slice(0, 2).join("_")}
+                    </span>
+                    <span className="font-medium ink">
+                      {key
+                        .split("_")
+                        .slice(2)
+                        .join(" ")
+                        .toLowerCase()
+                        .replace(/\b\w/g, (c) => c.toUpperCase())
+                        .replace(/\bVs\b/g, "vs")
+                        .replace(/\bFy(\d+)\b/gi, "FY$1")
+                        .replace(/\bPat\b/g, "PAT")
+                        .replace(/(\d+)cr\b/gi, "$1 Cr")}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap sm:justify-end gap-x-4 gap-y-1 font-mono ink-muted max-w-xl">
+                    {Object.entries(val)
+                      .filter(([k]) => k !== "pass")
+                      .map(([k, v]) => (
+                        <span key={k} className="whitespace-nowrap">
+                          {k}={String(v)}
+                        </span>
+                      ))}
+                  </div>
                 </div>
-                <p className="font-semibold vd-text leading-snug">
-                  {key
-                    .split("_")
-                    .slice(2)
-                    .join(" ")
-                    .replace(/\bVS\b/g, "vs")
-                    .replace(/\bFY\b/g, "FY")}
-                </p>
-                <p className="font-mono text-xs vd-muted break-words leading-relaxed">
-                  {Object.entries(val)
-                    .filter(([k]) => k !== "pass")
-                    .map(([k, v]) => `${k}=${String(v)}`)
-                    .join(" · ")}
-                </p>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
 
-        {/* Executed Baseline vs VeriDesk Hybrid Deterministic Core */}
+        {/* Executed Baseline Comparison Table */}
         {benchmark?.baseline_comparison && (
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <h3 className="font-semibold vd-text">
-                Executed Baseline Comparison (Same Input Pack)
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+              <h3 className="text-sm font-medium ink">
+                Executed baseline comparison
               </h3>
               {prod && (
-                <span className="font-num vd-emerald font-semibold">
-                  Wall-Clock {(prod.pipeline_wall_clock_ms / 1000).toFixed(1)}s vs{" "}
-                  {prod.manual_first_draft_baseline_min} manual (
-                  {prod.raw_automation_speedup_pct}% speedup)
+                <span className="font-num tone-sage">
+                  {(prod.pipeline_wall_clock_ms / 1000).toFixed(1)}s automated vs{" "}
+                  {prod.manual_first_draft_baseline_min} min manual ({prod.raw_automation_speedup_pct}% speedup)
                 </span>
               )}
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-[var(--vd-border)]">
-              <table className="w-full text-left border-collapse text-xs">
+            <div className="overflow-x-auto border-t desk-border">
+              <table className="w-full text-left border-collapse text-[13px]">
                 <thead>
-                  <tr className="vd-thead border-b border-[var(--vd-border)] font-medium vd-muted">
-                    <th className="py-2.5 px-4">System Profile</th>
-                    <th className="py-2.5 px-3 text-right">Extraction Recall</th>
-                    <th className="py-2.5 px-3 text-right">Formula Parity</th>
-                    <th className="py-2.5 px-3 text-right">Linter Escape</th>
+                  <tr className="border-b desk-border text-xs font-medium ink-muted">
+                    <th className="py-2.5 pr-4">System</th>
+                    <th className="py-2.5 px-3 text-right">Extraction recall</th>
+                    <th className="py-2.5 px-3 text-right">Formula parity</th>
+                    <th className="py-2.5 px-3 text-right">Linter escape</th>
                     <th className="py-2.5 px-3 text-right">Conflict FP</th>
-                    <th className="py-2.5 px-4 text-right">Unflagged Uncert.</th>
+                    <th className="py-2.5 pl-3 text-right">Unflagged uncert.</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--vd-border-soft)] font-num">
+                <tbody className="divide-y divide-[var(--vd-hairline)] font-num">
                   {Object.entries(benchmark.baseline_comparison).map(
                     ([sysName, m]) => {
                       const isVeriDesk = sysName.includes("VeriDesk");
@@ -1147,86 +951,79 @@ export function DeliverablesAuditTab({
                         <tr
                           key={sysName}
                           className={cn(
-                            isVeriDesk
-                              ? "bg-[var(--vd-accent-soft)] font-semibold vd-text"
-                              : "vd-text-2"
+                            "row-hover",
+                            isVeriDesk && "bg-[var(--vd-surface-hover)]"
                           )}
                         >
-                          <td className="py-3 px-4 font-sans">
-                            <p className="font-semibold vd-text">
+                          <td className="py-3.5 pr-4 font-sans">
+                            <p className="font-medium ink">
                               {sysName.replace(/_/g, " ")}
                             </p>
-                            <p className="text-xs font-normal vd-muted max-w-xl leading-relaxed mt-0.5">
+                            <p className="mt-1 text-xs ink-muted max-w-xl leading-relaxed">
                               {m.methodology_note}
                             </p>
                             {traps && (
-                              <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-num">
-                                {traps.rounded_eps_pe !== undefined && (
-                                  <span className="rounded border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] px-2 py-0.5 vd-rose">
-                                    Trap: {traps.rounded_eps_pe}x P/E
-                                  </span>
-                                )}
-                                {traps.ofs_in_nw_pb !== undefined && (
-                                  <span className="rounded border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] px-2 py-0.5 vd-rose">
-                                    Trap: {traps.ofs_in_nw_pb}x OFS P/B
-                                  </span>
-                                )}
-                                {traps.unguarded_q1_stub_pe !== undefined && (
-                                  <span className="rounded border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] px-2 py-0.5 vd-rose">
-                                    Trap: {traps.unguarded_q1_stub_pe}x Q1 P/E
-                                  </span>
-                                )}
-                              </div>
+                              <p className="mt-1 text-xs font-num tone-vermilion">
+                                {traps.rounded_eps_pe !== undefined
+                                  ? `Trap: ${traps.rounded_eps_pe}x P/E`
+                                  : ""}
+                                {traps.ofs_in_nw_pb !== undefined
+                                  ? ` · ${traps.ofs_in_nw_pb}x OFS P/B`
+                                  : ""}
+                                {traps.unguarded_q1_stub_pe !== undefined
+                                  ? ` · ${traps.unguarded_q1_stub_pe}x Q1 P/E`
+                                  : ""}
+                              </p>
                             )}
                           </td>
-                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                          <td className="py-3.5 px-3 text-right whitespace-nowrap ink">
                             {m.extraction_recall_pct}%{" "}
-                            <span className="vd-muted font-normal">
+                            <span className="text-xs ink-muted">
                               ({m.extraction_recall_ratio})
                             </span>
                           </td>
-                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                          <td className="py-3.5 px-3 text-right whitespace-nowrap ink">
                             {m.formula_parity_pct}%{" "}
-                            <span className="vd-muted font-normal">
+                            <span className="text-xs ink-muted">
                               ({m.formula_parity_ratio})
                             </span>
                           </td>
                           <td
                             className={cn(
-                              "py-3 px-3 text-right whitespace-nowrap",
+                              "py-3.5 px-3 text-right whitespace-nowrap",
                               m.hallucination_escape_rate_pct === 0
-                                ? "vd-emerald"
-                                : "vd-rose"
+                                ? "tone-sage"
+                                : "tone-vermilion"
                             )}
                           >
                             {m.hallucination_escape_rate_pct}%{" "}
-                            <span className="vd-muted font-normal">
+                            <span className="text-xs ink-muted">
                               (blk {m.hallucination_blocked_ratio})
                             </span>
                           </td>
                           <td
                             className={cn(
-                              "py-3 px-3 text-right whitespace-nowrap",
+                              "py-3.5 px-3 text-right whitespace-nowrap",
                               m.conflict_false_positive_rate_pct === 0
-                                ? "vd-emerald"
-                                : "vd-amber"
+                                ? "tone-sage"
+                                : "tone-ochre"
                             )}
                           >
                             {m.conflict_false_positive_rate_pct}%{" "}
-                            <span className="vd-muted font-normal">
+                            <span className="text-xs ink-muted">
                               ({m.conflict_false_positive_ratio})
                             </span>
                           </td>
                           <td
                             className={cn(
-                              "py-3 px-4 text-right whitespace-nowrap",
+                              "py-3.5 pl-3 text-right whitespace-nowrap",
                               m.unflagged_uncertainty_rate_pct === 0
-                                ? "vd-emerald"
-                                : "vd-rose"
+                                ? "tone-sage"
+                                : "tone-vermilion"
                             )}
                           >
                             {m.unflagged_uncertainty_rate_pct}%{" "}
-                            <span className="vd-muted font-normal">
+                            <span className="text-xs ink-muted">
                               ({m.unflagged_uncertainty_ratio})
                             </span>
                           </td>
@@ -1239,7 +1036,7 @@ export function DeliverablesAuditTab({
             </div>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

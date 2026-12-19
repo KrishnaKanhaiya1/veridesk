@@ -2,13 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ShieldCheck } from "lucide-react";
 
-const BOOT_KEY = "veridesk_boot_reveal_v1";
+const BOOT_KEY = "veridesk_boot_reveal_v2";
 
 /**
- * Tasteful 0.8s skippable first-visit reveal gated by sessionStorage so refresh
- * never replays it. Respects prefers-reduced-motion automatically.
+ * Restraint-first 0.7s skippable editorial reveal gated by sessionStorage.
+ * Honors prefers-reduced-motion automatically.
  */
 export function BootReveal() {
   const [visible, setVisible] = useState(false);
@@ -20,7 +19,7 @@ export function BootReveal() {
 
     window.sessionStorage.setItem(BOOT_KEY, "done");
     const showTimer = window.setTimeout(() => setVisible(true), 0);
-    const hideTimer = window.setTimeout(() => setVisible(false), 820);
+    const hideTimer = window.setTimeout(() => setVisible(false), 700);
     return () => {
       window.clearTimeout(showTimer);
       window.clearTimeout(hideTimer);
@@ -35,33 +34,54 @@ export function BootReveal() {
           aria-live="polite"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
           onClick={() => setVisible(false)}
-          className="fixed inset-0 z-[90] flex flex-col items-center justify-center bg-[#04070E] cursor-pointer"
+          className="fixed inset-0 z-[90] flex flex-col items-center justify-center bg-[var(--vd-canvas)] cursor-pointer"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
             className="flex flex-col items-center gap-3"
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 border border-white/20 shadow-[0_0_36px_rgba(99,102,241,0.45)]">
-              <ShieldCheck className="h-5 w-5 text-white stroke-[1.5]" />
-            </div>
+            <svg
+              width="32"
+              height="32"
+              viewBox="0 0 32 32"
+              fill="none"
+              aria-hidden="true"
+              className="ink"
+            >
+              <rect
+                x="3"
+                y="3"
+                width="26"
+                height="26"
+                rx="4"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              />
+              <path
+                d="M10 11L16 22L22 11"
+                stroke="var(--vd-brass)"
+                strokeWidth="1.75"
+                strokeLinecap="square"
+              />
+            </svg>
             <div className="text-center">
-              <p className="text-base font-semibold tracking-tight text-slate-50">
+              <p className="font-display text-2xl ink leading-none">
                 VeriDesk DCM
               </p>
-              <p className="mt-0.5 text-xs text-slate-400">
-                28-Digit Decimal Core · Dual-Firewall Governance
+              <p className="mt-1.5 text-xs ink-muted">
+                28-digit decimal engine · dual-firewall governance
               </p>
             </div>
-            <div className="mt-1 h-[2px] w-40 overflow-hidden rounded-full bg-white/[0.08]">
+            <div className="mt-1 h-px w-36 overflow-hidden bg-[var(--vd-hairline)]">
               <motion.div
                 initial={{ x: "-100%" }}
                 animate={{ x: "0%" }}
-                transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
-                className="h-full w-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400"
+                transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
+                className="h-full w-full bg-[var(--vd-brass)]"
               />
             </div>
           </motion.div>
@@ -71,7 +91,7 @@ export function BootReveal() {
               e.stopPropagation();
               setVisible(false);
             }}
-            className="mt-6 text-xs text-slate-500 hover:text-slate-200 transition-colors"
+            className="mt-6 text-xs ink-muted hover:ink transition-colors"
           >
             Skip
           </button>

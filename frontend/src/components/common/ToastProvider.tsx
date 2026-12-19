@@ -2,13 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Info,
-  ShieldAlert,
-  X,
-} from "lucide-react";
+import { X } from "lucide-react";
 
 export type ToastTone = "success" | "info" | "warning" | "error";
 
@@ -49,34 +43,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     }, 3200);
   }, []);
 
-  const toneStyles: Record<
-    ToastTone,
-    { ring: string; iconBg: string; Icon: React.ComponentType<{ className?: string }> }
-  > = {
-    success: {
-      ring: "border-[var(--vd-emerald-border)] bg-[var(--vd-surface-solid)]/96",
-      iconBg:
-        "bg-[var(--vd-emerald-soft)] vd-emerald border-[var(--vd-emerald-border)]",
-      Icon: CheckCircle2,
-    },
-    info: {
-      ring: "border-[var(--vd-accent-border)] bg-[var(--vd-surface-solid)]/96",
-      iconBg:
-        "bg-[var(--vd-accent-soft)] vd-accent border-[var(--vd-accent-border)]",
-      Icon: Info,
-    },
-    warning: {
-      ring: "border-[var(--vd-amber-border)] bg-[var(--vd-surface-solid)]/96",
-      iconBg:
-        "bg-[var(--vd-amber-soft)] vd-amber border-[var(--vd-amber-border)]",
-      Icon: AlertTriangle,
-    },
-    error: {
-      ring: "border-[var(--vd-rose-border)] bg-[var(--vd-surface-solid)]/96",
-      iconBg:
-        "bg-[var(--vd-rose-soft)] vd-rose border-[var(--vd-rose-border)]",
-      Icon: ShieldAlert,
-    },
+  const dotStyles: Record<ToastTone, string> = {
+    success: "bg-[var(--vd-sage)]",
+    info: "bg-[var(--vd-brass)]",
+    warning: "bg-[var(--vd-ochre)]",
+    error: "bg-[var(--vd-vermilion)]",
   };
 
   return (
@@ -85,59 +56,52 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div
         aria-live="polite"
         data-toast-region="true"
-        className="fixed bottom-16 right-4 z-[70] flex w-full max-w-[332px] flex-col gap-2 pointer-events-none"
+        className="fixed bottom-16 right-5 z-[70] flex w-full max-w-[336px] flex-col gap-2 pointer-events-none"
       >
         <AnimatePresence>
-          {toasts.map((t) => {
-            const cfg = toneStyles[t.tone];
-            const Icon = cfg.Icon;
-            return (
-              <motion.div
-                key={t.id}
-                data-toast-item="true"
-                initial={{ opacity: 0, y: 10, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 6, scale: 0.97 }}
-                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                onClick={() => dismiss(t.id)}
-                className={`pointer-events-auto cursor-pointer rounded-xl border backdrop-blur-2xl ${cfg.ring} px-3 py-2.5 shadow-[0_16px_40px_-14px_rgba(0,0,0,0.75)]`}
-              >
-                <div className="flex items-start gap-2.5">
-                  <div
-                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${cfg.iconBg}`}
-                  >
-                    <Icon className="h-3.5 w-3.5 stroke-[1.75]" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold vd-text truncate">
-                      {t.title}
+          {toasts.map((t) => (
+            <motion.div
+              key={t.id}
+              data-toast-item="true"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              onClick={() => dismiss(t.id)}
+              className="pointer-events-auto cursor-pointer rounded-md border desk-border-strong desk-surface px-3.5 py-2.5"
+              style={{ boxShadow: "var(--vd-shadow-float)" }}
+            >
+              <div className="flex items-start gap-2.5">
+                <span
+                  className={`mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 ${dotStyles[t.tone]}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium ink truncate">{t.title}</p>
+                  {t.description && (
+                    <p className="mt-0.5 text-xs leading-snug ink-2 line-clamp-2">
+                      {t.description}
                     </p>
-                    {t.description && (
-                      <p className="mt-0.5 text-xs leading-snug vd-muted line-clamp-2">
-                        {t.description}
-                      </p>
-                    )}
-                    {t.hash && (
-                      <p className="mt-1 font-mono text-[11px] vd-emerald truncate">
-                        SHA-256 {t.hash.slice(0, 16)}…
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      dismiss(t.id);
-                    }}
-                    className="rounded p-0.5 vd-muted hover:bg-[var(--vd-surface-hover)] hover:vd-text transition-colors shrink-0"
-                    aria-label="Dismiss notification"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
+                  )}
+                  {t.hash && (
+                    <p className="mt-1 font-mono text-xs tone-sage truncate">
+                      {t.hash.slice(0, 16)}…
+                    </p>
+                  )}
                 </div>
-              </motion.div>
-            );
-          })}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dismiss(t.id);
+                  }}
+                  className="p-0.5 ink-muted hover:ink transition-colors shrink-0"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="h-3.5 w-3.5 stroke-[1.5]" />
+                </button>
+              </div>
+            </motion.div>
+          ))}
         </AnimatePresence>
       </div>
     </ToastContext.Provider>

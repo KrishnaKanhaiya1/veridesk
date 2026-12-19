@@ -3,17 +3,10 @@
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  AlertOctagon,
   ArrowRight,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
-  GitCompare,
-  History,
   Lock,
-  ShieldCheck,
-  Unlock,
-  Zap,
 } from "lucide-react";
 import { SlotStateBadge, TierBadge } from "@/components/common/StatusBadges";
 import { useToast } from "@/components/common/ToastProvider";
@@ -33,18 +26,18 @@ function tierRoleCaption(tier: string, source: string): string {
     return "Booked CME";
   }
   if (tier === "T6" || low.includes("pipeline") || low.includes("tentative")) {
-    return "Tentative DCM Pipeline Working";
+    return "Tentative DCM pipeline working";
   }
   if (tier === "T5" || low.includes("portal")) {
-    return "Unverified External Portal";
+    return "Unverified external portal";
   }
-  if (tier === "T1") return "Offer Document (RHP)";
-  if (tier === "T2") return "Exchange / Rating";
-  if (tier === "T3") return "Anchor / Press";
+  if (tier === "T1") return "Offer document (RHP)";
+  if (tier === "T2") return "Exchange / rating";
+  if (tier === "T3") return "Anchor / press";
   return "Source";
 }
 
-function ConflictCard({
+function ConflictRow({
   conflict,
   canResolve,
   busy,
@@ -68,10 +61,10 @@ function ConflictCard({
   const [showOptionalForm, setShowOptionalForm] = useState(false);
   const [rationale, setRationale] = useState(
     conflict.slot_id === "cme_exposure_cr"
-      ? "DCM evaluates conservative limit headroom on tentative pipeline ₹2,345.66 Cr while logging booked CME (₹902.71 Cr)."
+      ? "DCM evaluates conservative headroom on tentative pipeline ₹2,345.66 Cr while logging booked CME (₹902.71 Cr)."
       : conflict.slot_id === "listing_exchange"
-        ? "Confirmed dual BSE & NSE listing directly from T1 RHP Cover Page and NSE Security Parameters."
-        : `Confirmed authoritative ${conflict.tier_winner_tier} value (${conflict.tier_winner_value}) with source verification.`
+        ? "Confirmed dual BSE & NSE listing directly from T1 RHP cover page and NSE parameters."
+        : `Confirmed authoritative ${conflict.tier_winner_tier} value (${conflict.tier_winner_value}) with source check.`
   );
   const [reviewer, setReviewer] = useState("DCM IC Approver");
 
@@ -86,294 +79,236 @@ function ConflictCard({
   };
 
   return (
-    <motion.div
+    <motion.article
       layout
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 320, damping: 28 }}
-      className={cn(
-        "surface-card rounded-2xl overflow-hidden border",
-        conflict.is_blocking
-          ? "border-[var(--vd-rose-border)] shadow-[0_0_32px_-16px_rgba(244,63,94,0.5)]"
-          : isResolved
-            ? "border-[var(--vd-emerald-border)]"
-            : "border-[var(--vd-amber-border)]"
-      )}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      className="py-6 space-y-4"
     >
-      {/* Header */}
-      <div
-        className={cn(
-          "px-5 py-3 border-b flex flex-wrap items-center justify-between gap-2",
-          conflict.is_blocking
-            ? "bg-[var(--vd-rose-soft)] border-[var(--vd-rose-border)]"
-            : isResolved
-              ? "bg-[var(--vd-emerald-soft)] border-[var(--vd-emerald-border)]"
-              : "bg-[var(--vd-amber-soft)] border-[var(--vd-amber-border)]"
-        )}
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-xs font-semibold vd-text">
+      {/* Quiet Incident Header */}
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <span
+            className={cn(
+              "h-2 w-2 rounded-full shrink-0",
+              conflict.is_blocking
+                ? "bg-[var(--vd-vermilion)]"
+                : isResolved
+                  ? "bg-[var(--vd-sage)]"
+                  : "bg-[var(--vd-ochre)]"
+            )}
+          />
+          <span className="font-mono text-sm font-medium ink">
             {conflict.slot_id}
           </span>
-          <span className="rounded-md surface-inset px-2 py-0.5 font-mono text-xs vd-text-2">
-            {conflict.conflict_class}
+          <span className="ink-muted">
+            {conflict.conflict_class.replace(/_/g, " ").toLowerCase()}
           </span>
           {conflict.is_blocking ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-0.5 text-xs font-semibold text-white">
-              <Lock className="h-3 w-3" />
-              HARD_BLOCK
-            </span>
+            <span className="tone-vermilion font-medium">Blocking</span>
+          ) : isResolved ? (
+            <span className="tone-sage font-medium">Resolved</span>
           ) : (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold border",
-                isResolved
-                  ? "bg-[var(--vd-emerald-soft)] vd-emerald border-[var(--vd-emerald-border)]"
-                  : "bg-[var(--vd-amber-soft)] vd-amber border-[var(--vd-amber-border)]"
-              )}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {conflict.resolution_status}
-            </span>
+            <span className="tone-ochre">Auto-explained</span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-num">
+        <div className="flex items-center gap-3 text-xs font-num">
           {conflict.delta !== null && (
-            <span className="rounded-md surface-inset px-2 py-0.5 font-semibold vd-amber">
-              Δ {conflict.delta}
-            </span>
+            <span className="tone-ochre font-medium">Δ {conflict.delta}</span>
           )}
-          <span className="inline-flex items-center gap-1 rounded-md surface-inset px-2 py-0.5 font-mono vd-muted">
-            RAW IMMUTABLE
-          </span>
+          <span className="ink-muted">Raw values immutable</span>
         </div>
       </div>
 
-      {/* Body */}
-      <div className="p-4 space-y-3.5">
-        <p className="text-xs vd-text-2 leading-relaxed">{conflict.explanation}</p>
+      <p className="text-[13px] ink-2 leading-relaxed max-w-[78ch]">
+        {conflict.explanation}
+      </p>
 
-        {/* Balanced 2-Column Side-by-Side Candidate Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <label
-            className={cn(
-              "rounded-xl border p-3.5 cursor-pointer transition-all flex flex-col justify-between gap-2",
-              !useCustom && selectedChoice === conflict.tier_winner_value
-                ? "border-indigo-400/70 bg-[var(--vd-accent-soft)]"
-                : "border-[var(--vd-border)] surface-sub hover:border-[var(--vd-border-strong)]"
-            )}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <input
-                  type="radio"
-                  name={`choice-${conflict.conflict_id}`}
-                  checked={
-                    !useCustom && selectedChoice === conflict.tier_winner_value
-                  }
-                  disabled={!canResolve || isResolved}
-                  onChange={() => {
-                    setUseCustom(false);
-                    setSelectedChoice(conflict.tier_winner_value);
-                    if (isAuto) setShowOptionalForm(true);
-                  }}
-                  className="accent-indigo-500 h-3.5 w-3.5"
-                />
-                <span className="text-xs font-semibold vd-text truncate">
+      {/* Side-by-Side Hairline Comparison */}
+      <div className="grid grid-cols-1 md:grid-cols-2 md:divide-x divide-[var(--vd-hairline)] border-y desk-border">
+        <label
+          className={cn(
+            "p-4 md:pr-6 cursor-pointer flex items-start justify-between gap-3 transition-colors duration-150",
+            !useCustom && selectedChoice === conflict.tier_winner_value
+              ? "bg-[var(--vd-surface-hover)]"
+              : "hover:bg-[var(--vd-surface-hover)]"
+          )}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <input
+              type="radio"
+              name={`choice-${conflict.conflict_id}`}
+              checked={!useCustom && selectedChoice === conflict.tier_winner_value}
+              disabled={!canResolve || isResolved}
+              onChange={() => {
+                setUseCustom(false);
+                setSelectedChoice(conflict.tier_winner_value);
+                if (isAuto) setShowOptionalForm(true);
+              }}
+              className="mt-1 accent-[var(--vd-brass)]"
+            />
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2 text-xs">
+                <TierBadge tier={conflict.tier_winner_tier} />
+                <span className="ink-2 font-medium">
                   {tierRoleCaption(
                     conflict.tier_winner_tier,
                     conflict.tier_winner_source
                   )}
                 </span>
               </div>
-              <TierBadge tier={conflict.tier_winner_tier} />
+              <p className="text-lg font-num font-medium ink">
+                {conflict.tier_winner_value}
+              </p>
+              <p className="text-xs font-mono ink-muted truncate">
+                {conflict.tier_winner_source}
+              </p>
             </div>
-            <p className="font-num text-base font-bold vd-text">
-              {conflict.tier_winner_value}
-            </p>
-            <p className="text-xs font-mono vd-muted truncate">
-              {conflict.tier_winner_source}
-            </p>
-          </label>
+          </div>
+        </label>
 
-          <label
-            className={cn(
-              "rounded-xl border p-3.5 cursor-pointer transition-all flex flex-col justify-between gap-2",
-              !useCustom && selectedChoice === conflict.competing_value
-                ? "border-violet-400/70 bg-violet-500/12"
-                : "border-[var(--vd-border)] surface-sub hover:border-[var(--vd-border-strong)]"
-            )}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <input
-                  type="radio"
-                  name={`choice-${conflict.conflict_id}`}
-                  checked={
-                    !useCustom && selectedChoice === conflict.competing_value
-                  }
-                  disabled={!canResolve || isResolved}
-                  onChange={() => {
-                    setUseCustom(false);
-                    setSelectedChoice(conflict.competing_value);
-                    if (isAuto) setShowOptionalForm(true);
-                  }}
-                  className="accent-violet-500 h-3.5 w-3.5"
-                />
-                <span className="text-xs font-semibold vd-text truncate">
+        <label
+          className={cn(
+            "p-4 md:pl-6 cursor-pointer flex items-start justify-between gap-3 border-t md:border-t-0 desk-border transition-colors duration-150",
+            !useCustom && selectedChoice === conflict.competing_value
+              ? "bg-[var(--vd-surface-hover)]"
+              : "hover:bg-[var(--vd-surface-hover)]"
+          )}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <input
+              type="radio"
+              name={`choice-${conflict.conflict_id}`}
+              checked={!useCustom && selectedChoice === conflict.competing_value}
+              disabled={!canResolve || isResolved}
+              onChange={() => {
+                setUseCustom(false);
+                setSelectedChoice(conflict.competing_value);
+                if (isAuto) setShowOptionalForm(true);
+              }}
+              className="mt-1 accent-[var(--vd-brass)]"
+            />
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2 text-xs">
+                <TierBadge tier={conflict.competing_tier} />
+                <span className="ink-2 font-medium">
                   {tierRoleCaption(
                     conflict.competing_tier,
                     conflict.competing_source
                   )}
                 </span>
               </div>
-              <TierBadge tier={conflict.competing_tier} />
+              <p className="text-lg font-num font-medium ink">
+                {conflict.competing_value}
+              </p>
+              <p className="text-xs font-mono ink-muted truncate">
+                {conflict.competing_source}
+              </p>
             </div>
-            <p className="font-num text-base font-bold vd-text">
-              {conflict.competing_value}
-            </p>
-            <p className="text-xs font-mono vd-muted truncate">
-              {conflict.competing_source}
-            </p>
-          </label>
-        </div>
-
-        {/* Status / Inline Action */}
-        {isResolved ? (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: "spring", stiffness: 360, damping: 28 }}
-            className="rounded-xl border border-[var(--vd-emerald-border)] bg-[var(--vd-emerald-soft)] p-3.5 text-xs space-y-1"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold vd-emerald inline-flex items-center gap-1.5">
-                <Unlock className="h-3.5 w-3.5" />
-                Resolved:{" "}
-                <span className="font-num font-bold">{conflict.selected_value}</span>
-              </span>
-              <span className="font-mono text-xs vd-emerald">
-                {conflict.resolved_by} · {conflict.resolved_ts}
-              </span>
-            </div>
-            <p className="vd-text-2">Rationale: {conflict.rationale}</p>
-          </motion.div>
-        ) : isAuto && !showOptionalForm ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
-            <span className="vd-muted">
-              Auto-explained (non-blocking). Original tier hierarchy preserved.
-            </span>
-            {canResolve && (
-              <button
-                type="button"
-                onClick={() => setShowOptionalForm(true)}
-                className="inline-flex items-center gap-1 rounded-lg surface-sub-interactive px-2.5 py-1 font-medium vd-accent"
-              >
-                <span>Add Attestation</span>
-                <ChevronDown className="h-3.5 w-3.5" />
-              </button>
-            )}
           </div>
-        ) : formVisible ? (
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-xl surface-inset p-3.5 space-y-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold vd-text-2">
-                {isAuto
-                  ? "Optional Formal Attestation"
-                  : "Mandatory Override Rationale"}
-              </span>
-              <div className="flex items-center gap-3">
-                <label className="inline-flex items-center gap-1.5 vd-muted cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={useCustom}
-                    disabled={!canResolve}
-                    onChange={(e) => setUseCustom(e.target.checked)}
-                    className="accent-indigo-500"
-                  />
-                  <span>Custom value</span>
-                </label>
-                {isAuto && (
-                  <button
-                    type="button"
-                    onClick={() => setShowOptionalForm(false)}
-                    className="vd-muted hover:vd-text inline-flex items-center gap-0.5"
-                  >
-                    Hide <ChevronUp className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {useCustom && (
-              <input
-                type="text"
-                value={customVal}
-                onChange={(e) => setCustomVal(e.target.value)}
-                placeholder="Enter exact verified value..."
-                className="w-full rounded-lg vd-input px-3 py-1.5 text-xs font-num"
-              />
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium vd-muted mb-1">
-                  Rationale (Appended to SHA-256 Chain)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={rationale}
-                  disabled={!canResolve}
-                  onChange={(e) => setRationale(e.target.value)}
-                  className="w-full rounded-lg vd-input px-3 py-1.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium vd-muted mb-1">
-                  Reviewer
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={reviewer}
-                  disabled={!canResolve}
-                  onChange={(e) => setReviewer(e.target.value)}
-                  className="w-full rounded-lg vd-input px-3 py-1.5 text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-mono vd-dim">
-                Raw extracted values remain locked
-              </span>
-              <button
-                type="submit"
-                disabled={!canResolve || busy || !effectiveValue.trim()}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white transition-all disabled:opacity-50",
-                  conflict.is_blocking
-                    ? "bg-gradient-to-r from-indigo-600 to-emerald-600 shadow-[0_8px_22px_-8px_rgba(16,185,129,0.55)] hover:brightness-110"
-                    : "bg-indigo-600 hover:bg-indigo-500"
-                )}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>
-                  {conflict.is_blocking
-                    ? "Commit Override & Unlock"
-                    : "Log Attestation"}
-                </span>
-              </button>
-            </div>
-          </form>
-        ) : null}
+        </label>
       </div>
-    </motion.div>
+
+      {/* Resolution / Inline Form */}
+      {isResolved ? (
+        <div className="text-xs space-y-1 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="tone-sage font-medium">
+              Selected: <span className="font-num">{conflict.selected_value}</span>
+            </span>
+            <span className="font-mono ink-muted">
+              {conflict.resolved_by} · {conflict.resolved_ts}
+            </span>
+          </div>
+          <p className="ink-2">{conflict.rationale}</p>
+        </div>
+      ) : isAuto && !showOptionalForm ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="ink-muted">
+            Non-blocking variance. Source hierarchy preserved without silent overwrite.
+          </span>
+          {canResolve && (
+            <button
+              type="button"
+              onClick={() => setShowOptionalForm(true)}
+              className="inline-flex items-center gap-1 tone-brass font-medium hover:underline underline-offset-4"
+            >
+              <span>Log attestation</span>
+              <ChevronDown className="h-3.5 w-3.5 stroke-[1.5]" />
+            </button>
+          )}
+        </div>
+      ) : formVisible ? (
+        <form onSubmit={handleSubmit} className="space-y-3 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-medium ink">
+              {isAuto ? "Optional reviewer attestation" : "Reviewer rationale"}
+            </span>
+            <div className="flex items-center gap-4">
+              <label className="inline-flex items-center gap-1.5 ink-muted cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useCustom}
+                  disabled={!canResolve}
+                  onChange={(e) => setUseCustom(e.target.checked)}
+                  className="accent-[var(--vd-brass)]"
+                />
+                <span>Custom value</span>
+              </label>
+              {isAuto && (
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalForm(false)}
+                  className="inline-flex items-center gap-0.5 ink-muted hover:ink"
+                >
+                  Hide <ChevronUp className="h-3.5 w-3.5 stroke-[1.5]" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {useCustom && (
+            <input
+              type="text"
+              value={customVal}
+              onChange={(e) => setCustomVal(e.target.value)}
+              placeholder="Enter verified value…"
+              className="w-full max-w-sm rounded-md desk-input px-3 py-1.5 text-xs font-num"
+            />
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <input
+              type="text"
+              required
+              aria-label="Resolution rationale"
+              value={rationale}
+              disabled={!canResolve}
+              onChange={(e) => setRationale(e.target.value)}
+              className="md:col-span-7 rounded-md desk-input px-3 py-2 text-xs"
+            />
+            <input
+              type="text"
+              required
+              aria-label="Reviewer name"
+              value={reviewer}
+              disabled={!canResolve}
+              onChange={(e) => setReviewer(e.target.value)}
+              className="md:col-span-3 rounded-md desk-input px-3 py-2 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={!canResolve || busy || !effectiveValue.trim()}
+              className="md:col-span-2 btn-primary rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap"
+            >
+              {conflict.is_blocking ? "Resolve & unlock" : "Log attestation"}
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </motion.article>
   );
 }
 
@@ -389,8 +324,7 @@ export function ConflictsOverrideTab({
     () =>
       Object.values(deal.slots).filter(
         (s) =>
-          s.is_critical &&
-          (s.state === "NOT_FOUND" || s.state === "REDACTED")
+          s.is_critical && (s.state === "NOT_FOUND" || s.state === "REDACTED")
       ),
     [deal.slots]
   );
@@ -414,7 +348,7 @@ export function ConflictsOverrideTab({
       pushToast({
         tone: "warning",
         title: "Read-only role",
-        description: `${role} cannot inject adversarial conflicts.`,
+        description: "Switch to IC or Analyst to inject conflicts.",
       });
       return;
     }
@@ -427,15 +361,15 @@ export function ConflictsOverrideTab({
           competing_source: "Unverified Portal Snapshot (T5)",
           competing_value: "BSE Only (Disputed)",
           reason:
-            "Live adversarial conflict injection: T5 portal disputes dual BSE/NSE listing.",
+            "Adversarial conflict test: T5 portal disputes dual BSE/NSE listing.",
         },
         role
       );
       onDealUpdated(next);
       pushToast({
         tone: "error",
-        title: "HARD_BLOCK Triggered",
-        description: `Calc v${next.calc_version}: Section 10 Recommendation suppressed.`,
+        title: "Conflict injected",
+        description: "Section 10 recommendation blocked until resolved.",
         hash: next.audit_summary.chain_head_hash,
       });
     } catch (err) {
@@ -472,11 +406,11 @@ export function ConflictsOverrideTab({
       pushToast({
         tone: next.hard_block ? "info" : "success",
         title: next.hard_block
-          ? `Resolved ${conflict.slot_id} (v${next.calc_version})`
-          : `HARD_BLOCK Unlocked (v${next.calc_version})`,
+          ? "Conflict resolved"
+          : "Conflict resolved · gate unlocked",
         description: next.hard_block
           ? `${next.hard_block_reasons.length} blocker(s) remain active.`
-          : "All blocking conflicts cleared. IC Section 10 unlocked.",
+          : "All blocking conflicts cleared. IC section 10 is now open.",
         hash: next.audit_summary.chain_head_hash,
       });
     } catch (err) {
@@ -508,14 +442,14 @@ export function ConflictsOverrideTab({
       onDealUpdated(next);
       pushToast({
         tone: next.hard_block ? "info" : "success",
-        title: `Override applied to ${slotId}`,
-        description: `Calc incremented to v${next.calc_version}.`,
+        title: "Override applied",
+        description: `Slot ${slotId} updated.`,
         hash: next.audit_summary.chain_head_hash,
       });
     } catch (err) {
       pushToast({
         tone: "error",
-        title: "Override failed",
+        title: "Override rejected",
         description: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -524,49 +458,40 @@ export function ConflictsOverrideTab({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Crisp Top Action Strip */}
-      <div className="surface-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-6">
+      {/* Clean Top Bar */}
+      <div className="border-b desk-border pb-4 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-sm font-semibold vd-text flex items-center gap-2">
-              <GitCompare className="h-4 w-4 vd-violet stroke-[1.6]" />
-              Exception Queue &amp; HARD_BLOCK Unlock Theater
-            </h2>
-            <motion.span
-              key={`${deal.hard_block}-${openBlockersCount}`}
-              initial={{ scale: 0.94, opacity: 0.7 }}
-              animate={{ scale: 1, opacity: 1 }}
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-base font-medium ink">Conflict resolution</h2>
+            <span
               className={cn(
-                "rounded-md px-2 py-0.5 text-xs font-num font-semibold border",
-                openBlockersCount > 0 || deal.hard_block
-                  ? "bg-[var(--vd-rose-soft)] vd-rose border-[var(--vd-rose-border)]"
-                  : "bg-[var(--vd-emerald-soft)] vd-emerald border-[var(--vd-emerald-border)]"
+                "text-xs font-num font-medium",
+                openBlockersCount > 0 ? "tone-vermilion" : "tone-sage"
               )}
             >
-              {openBlockersCount} Open Blocker{openBlockersCount === 1 ? "" : "s"} · v{deal.calc_version}
-            </motion.span>
+              {openBlockersCount} open blocker{openBlockersCount === 1 ? "" : "s"}
+            </span>
           </div>
-          <p className="text-xs vd-muted">
-            Disagreements never resolve silently. IC Section 10 remains physically locked until an authorized reviewer logs rationale.
+          <p className="text-xs ink-2">
+            Source discrepancies never auto-resolve silently. Authorized rationale is logged immutably to the SHA-256 chain.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-3">
           {!canResolve && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--vd-amber-soft)] border border-[var(--vd-amber-border)] px-2.5 py-1.5 text-xs font-medium vd-amber">
-              <Lock className="h-3.5 w-3.5" />
-              {role}: Read-Only
+            <span className="inline-flex items-center gap-1.5 text-xs tone-ochre">
+              <Lock className="h-3.5 w-3.5 stroke-[1.5]" />
+              Read-only ({role})
             </span>
           )}
           <button
             type="button"
             disabled={!canInject || busy}
             onClick={handleInjectConflict}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_0_24px_-8px_rgba(244,63,94,0.65)] hover:brightness-110 disabled:opacity-50 transition-all"
+            className="btn-ghost rounded-md px-3.5 py-1.5 text-xs font-medium whitespace-nowrap"
           >
-            <Zap className="h-3.5 w-3.5" />
-            <span>Inject Adversarial Conflict</span>
+            Inject adversarial conflict
           </button>
         </div>
       </div>
@@ -576,77 +501,64 @@ export function ConflictsOverrideTab({
         {missingCriticalSlots.map((slot) => (
           <motion.div
             key={slot.slot_id}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            className="surface-card rounded-2xl border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] p-4 space-y-3"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="border-t-2 border-t-[var(--vd-vermilion)] border-b desk-border py-5 space-y-3"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <AlertOctagon className="h-4 w-4 vd-rose" />
-                <span className="text-xs font-semibold vd-text">
-                  Critical Slot Blocked: {slot.field_name} (
-                  <code className="font-mono vd-rose">{slot.slot_id}</code>)
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="font-medium ink">
+                  Missing critical slot: {slot.field_name}
                 </span>
+                <span className="font-mono ink-muted">{slot.slot_id}</span>
                 <SlotStateBadge state={slot.state} />
               </div>
-              <span className="text-xs font-mono vd-muted">
-                {slot.source_file}
-              </span>
+              <span className="font-mono ink-muted">{slot.source_file}</span>
             </div>
-            {slot.caveat && <p className="text-xs vd-text-2">{slot.caveat}</p>}
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-              <div>
-                <label className="block text-xs font-medium vd-muted mb-1">
-                  Verified Value ({slot.unit})
-                </label>
-                <input
-                  type="text"
-                  disabled={!canResolve || busy}
-                  value={slotOverrideVals[slot.slot_id] ?? "50.880"}
-                  onChange={(e) =>
-                    setSlotOverrideVals((prev) => ({
-                      ...prev,
-                      [slot.slot_id]: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-lg vd-input px-3 py-1.5 text-xs font-num"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium vd-muted mb-1">
-                  Mandatory Verification Rationale
-                </label>
-                <input
-                  type="text"
-                  disabled={!canResolve || busy}
-                  value={slotOverrideRationale}
-                  onChange={(e) => setSlotOverrideRationale(e.target.value)}
-                  className="w-full rounded-lg vd-input px-3 py-1.5 text-xs"
-                />
-              </div>
-              <div className="flex items-end">
-                <button
-                  type="button"
-                  disabled={!canResolve || busy}
-                  onClick={() => handleOverrideMissingSlot(slot.slot_id)}
-                  className="w-full rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  Apply Verified Override
-                </button>
-              </div>
+            {slot.caveat && <p className="text-xs ink-2">{slot.caveat}</p>}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+              <input
+                type="text"
+                aria-label={`Verified value for ${slot.slot_id}`}
+                disabled={!canResolve || busy}
+                value={slotOverrideVals[slot.slot_id] ?? "50.880"}
+                onChange={(e) =>
+                  setSlotOverrideVals((prev) => ({
+                    ...prev,
+                    [slot.slot_id]: e.target.value,
+                  }))
+                }
+                className="md:col-span-2 rounded-md desk-input px-3 py-2 text-xs font-num"
+              />
+              <input
+                type="text"
+                aria-label={`Override rationale for ${slot.slot_id}`}
+                disabled={!canResolve || busy}
+                value={slotOverrideRationale}
+                onChange={(e) => setSlotOverrideRationale(e.target.value)}
+                className="md:col-span-7 rounded-md desk-input px-3 py-2 text-xs"
+              />
+              <button
+                type="button"
+                disabled={!canResolve || busy}
+                onClick={() => handleOverrideMissingSlot(slot.slot_id)}
+                className="md:col-span-3 btn-primary rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap"
+              >
+                Apply verified override
+              </button>
             </div>
           </motion.div>
         ))}
       </AnimatePresence>
 
-      {/* Conflicts List */}
+      {/* Conflicts Feed */}
       {deal.conflicts.length > 0 ? (
-        <div className="space-y-3">
+        <div className="divide-y divide-[var(--vd-hairline)] border-b desk-border">
           {[...deal.conflicts]
             .sort((a, b) => Number(b.is_blocking) - Number(a.is_blocking))
             .map((cf) => (
-              <ConflictCard
+              <ConflictRow
                 key={cf.conflict_id}
                 conflict={cf}
                 canResolve={canResolve}
@@ -656,64 +568,55 @@ export function ConflictsOverrideTab({
             ))}
         </div>
       ) : (
-        <div className="surface-card rounded-2xl p-10 text-center space-y-2">
-          <ShieldCheck className="mx-auto h-8 w-8 vd-emerald" />
-          <h3 className="text-sm font-semibold vd-text">
-            Zero Active Source Conflicts
-          </h3>
-          <p className="text-xs vd-muted max-w-md mx-auto">
-            All ingested slots agree across tiers. Click Inject Adversarial Conflict to verify live HARD_BLOCK gating and unlock audit trails.
+        <div className="py-16 text-center space-y-2 border-b desk-border">
+          <p className="text-sm font-medium ink">No active source conflicts</p>
+          <p className="text-xs ink-muted max-w-md mx-auto">
+            All extracted slots agree across tiers. Click Inject adversarial conflict to test blocking and resolution flow.
           </p>
         </div>
       )}
 
-      {/* Non-Destructive Override Lineage */}
+      {/* Override Lineage Table */}
       {deal.overrides.length > 0 && (
-        <div className="surface-card rounded-2xl overflow-hidden">
-          <div className="px-5 py-3 border-b border-[var(--vd-border)] flex items-center justify-between">
-            <h3 className="text-xs font-semibold vd-text flex items-center gap-2">
-              <History className="h-4 w-4 vd-accent" />
-              Non-Destructive Override Lineage ({deal.overrides.length})
+        <div className="space-y-3 pt-2">
+          <div className="flex items-baseline justify-between">
+            <h3 className="text-sm font-medium ink">
+              Override lineage ({deal.overrides.length})
             </h3>
-            <span className="text-xs font-mono vd-muted">
-              RAW IMMUTABLE
-            </span>
+            <span className="text-xs ink-muted">Originals preserved verbatim</span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto border-t desk-border">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="vd-thead border-b border-[var(--vd-border)] font-medium vd-muted">
-                  <th className="py-2.5 px-4">Version / ID</th>
-                  <th className="py-2.5 px-3">Slot</th>
-                  <th className="py-2.5 px-3">Original → Revised</th>
-                  <th className="py-2.5 px-3">Reviewer &amp; Rationale</th>
-                  <th className="py-2.5 px-4">Timestamp</th>
+                <tr className="border-b desk-border font-medium ink-muted">
+                  <th className="py-2.5 pr-4">Version</th>
+                  <th className="py-2.5 pr-4">Slot</th>
+                  <th className="py-2.5 pr-4">Change</th>
+                  <th className="py-2.5 pr-4">Reviewer &amp; rationale</th>
+                  <th className="py-2.5">Timestamp</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--vd-border-soft)]">
+              <tbody className="divide-y divide-[var(--vd-hairline)]">
                 {deal.overrides.map((ov) => (
-                  <tr
-                    key={ov.override_id}
-                    className="hover:bg-[var(--vd-surface-hover)]"
-                  >
-                    <td className="py-2.5 px-4 font-mono vd-muted whitespace-nowrap">
+                  <tr key={ov.override_id} className="row-hover">
+                    <td className="py-3 pr-4 font-mono ink-muted whitespace-nowrap">
                       v{ov.version} · {ov.override_id}
                     </td>
-                    <td className="py-2.5 px-3 font-mono font-semibold vd-text">
+                    <td className="py-3 pr-4 font-mono font-medium ink">
                       {ov.slot_id}
                     </td>
-                    <td className="py-2.5 px-3 font-num whitespace-nowrap">
-                      <span className="vd-dim line-through">
-                        {ov.original_value || "MISSING"}
+                    <td className="py-3 pr-4 font-num whitespace-nowrap">
+                      <span className="ink-muted line-through">
+                        {ov.original_value || "Missing"}
                       </span>
-                      <ArrowRight className="inline h-3 w-3 mx-1.5 vd-dim" />
-                      <span className="font-bold vd-emerald">{ov.revised_value}</span>
+                      <ArrowRight className="inline h-3 w-3 mx-1.5 ink-muted stroke-[1.5]" />
+                      <span className="font-medium tone-sage">{ov.revised_value}</span>
                     </td>
-                    <td className="py-2.5 px-3">
-                      <p className="font-semibold vd-text">{ov.reviewer}</p>
-                      <p className="vd-muted">{ov.rationale}</p>
+                    <td className="py-3 pr-4">
+                      <p className="font-medium ink">{ov.reviewer}</p>
+                      <p className="ink-2">{ov.rationale}</p>
                     </td>
-                    <td className="py-2.5 px-4 font-num vd-muted whitespace-nowrap">
+                    <td className="py-3 font-num ink-muted whitespace-nowrap">
                       {ov.timestamp}
                     </td>
                   </tr>

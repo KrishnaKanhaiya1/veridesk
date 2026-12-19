@@ -5,10 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
   ChevronDown,
-  Compass,
-  Play,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,7 +14,6 @@ import { TabKey } from "@/types/veridesk";
 export interface TourCheckpoint {
   step: number;
   title: string;
-  sectionRef: string;
   tab: TabKey;
   summary: string;
   actionLabel: string;
@@ -26,43 +22,38 @@ export interface TourCheckpoint {
 export const JUDGE_CHECKPOINTS: TourCheckpoint[] = [
   {
     step: 1,
-    title: "6-state slots & X-Ray crop",
-    sectionRef: "Sec 11.1",
+    title: "Six-state slots & folio crop",
     tab: "facts",
-    summary: "Fresh Issue = NIL (no #VALUE!) + live folio zoom.",
-    actionLabel: "Inspect Crop",
+    summary: "Fresh issue is NIL (no error) with live folio zoom.",
+    actionLabel: "Inspect crop",
   },
   {
     step: 2,
-    title: "28-digit Decimal DAG & charts",
-    sectionRef: "Sec 11.2",
+    title: "Decimal valuation & anchor book",
     tab: "analytics",
-    summary: "Exact P/E, OFS-safe P/B, 43-row Anchor & Q1 loss stub.",
-    actionLabel: "Open Analytics",
+    summary: "Exact P/E, OFS-safe P/B, 43 investors, and Q1 loss stub.",
+    actionLabel: "Open valuation",
   },
   {
     step: 3,
-    title: "Live policy cap breach",
-    sectionRef: "Sec 11.3",
+    title: "Policy ceiling breach",
     tab: "analytics",
-    summary: "Simulate ₹700 Cr bid to trigger FAIL + HARD_BLOCK.",
-    actionLabel: "Trigger Breach",
+    summary: "Simulate a ₹700 Cr bid to exceed the 15% cap.",
+    actionLabel: "Run breach",
   },
   {
     step: 4,
-    title: "Non-silent conflict triage",
-    sectionRef: "Sec 11.4",
+    title: "Conflict resolution",
     tab: "conflicts",
-    summary: "T4 Booked CME vs T6 Pipeline; Sec 10 stays locked.",
-    actionLabel: "Open Conflicts",
+    summary: "Compare booked CME against tentative pipeline.",
+    actionLabel: "Open conflicts",
   },
   {
     step: 5,
-    title: "Linter attacks & SHA-256",
-    sectionRef: "Sec 11.5",
+    title: "Linter & audit chain",
     tab: "deliverables",
-    summary: "Catch hallucinated tokens & verify immutable ledger.",
-    actionLabel: "Open Audit",
+    summary: "Flag uncited numbers and verify SHA-256 integrity.",
+    actionLabel: "Open audit",
   },
 ];
 
@@ -75,8 +66,7 @@ interface GuidedTourOverlayProps {
 }
 
 /**
- * 52px bottom-center collapsible floating glass dock guiding all 5 Section 11
- * checkpoints without overlapping charts at 1366x768.
+ * Slim 48px bottom-center walkthrough dock — never overlaps charts at 1366x768.
  */
 export function GuidedTourOverlay({
   open,
@@ -93,83 +83,50 @@ export function GuidedTourOverlay({
       {open && (
         <motion.aside
           data-tour-dock="true"
-          initial={{ opacity: 0, y: 18 }}
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 16 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className={cn(
-            "fixed bottom-3 left-1/2 -translate-x-1/2 z-50 h-[52px] max-w-[calc(100vw-2rem)] rounded-full border border-indigo-400/35 bg-[#090E1A]/94 px-3.5 text-slate-100 shadow-[0_20px_50px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.09)] backdrop-blur-2xl flex items-center"
-          )}
+          exit={{ opacity: 0, y: 12 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 h-12 max-w-[calc(100vw-2rem)] rounded-md border desk-border-strong desk-surface px-3.5 flex items-center"
+          style={{ boxShadow: "var(--vd-shadow-float)" }}
         >
           {collapsed ? (
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setCollapsed(false)}
-                className="inline-flex items-center gap-2 text-xs font-semibold text-indigo-200 hover:text-white transition-colors whitespace-nowrap"
+                className="text-xs font-medium ink hover:tone-brass whitespace-nowrap transition-colors"
               >
-                <Compass className="h-4 w-4 text-indigo-400 stroke-[1.75]" />
-                <span>
-                  Tour {cp.step}/5 · {cp.title}
-                </span>
+                Walkthrough {cp.step}/5 · {cp.title}
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close walkthrough"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
+                className="p-1 ink-muted hover:ink transition-colors"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5 stroke-[1.5]" />
               </button>
             </div>
           ) : (
             <div className="flex flex-nowrap items-center gap-3">
-              {/* Step progress */}
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-300">
-                  <Compass className="h-3.5 w-3.5 stroke-[1.75]" />
-                </span>
-                <div className="flex items-center gap-1">
-                  {JUDGE_CHECKPOINTS.map((item, idx) => (
-                    <button
-                      key={item.step}
-                      type="button"
-                      onClick={() => {
-                        onStepChange(idx);
-                        onExecuteCheckpoint(JUDGE_CHECKPOINTS[idx]);
-                      }}
-                      aria-label={`Jump to step ${item.step}`}
-                      className={cn(
-                        "h-1.5 rounded-full transition-all",
-                        idx === stepIndex
-                          ? "w-5 bg-indigo-400"
-                          : idx < stepIndex
-                            ? "w-1.5 bg-emerald-400"
-                            : "w-1.5 bg-white/20 hover:bg-white/40"
-                      )}
-                    />
-                  ))}
-                </div>
-                <span className="font-num text-xs font-semibold text-indigo-300 whitespace-nowrap">
-                  {cp.step}/5
-                </span>
-              </div>
+              <span className="font-mono text-xs tone-brass font-medium whitespace-nowrap shrink-0">
+                {cp.step} / 5
+              </span>
 
-              <span className="h-4 w-px bg-white/15 shrink-0" />
+              <span className="h-4 w-px bg-[var(--vd-hairline)] shrink-0" />
 
-              {/* Copy */}
               <div className="min-w-0 flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-50 whitespace-nowrap">
+                <span className="text-xs font-medium ink whitespace-nowrap">
                   {cp.title}
                 </span>
-                <span className="hidden xl:inline text-xs text-slate-400 truncate max-w-[270px]">
+                <span className="hidden xl:inline text-xs ink-muted truncate max-w-[270px]">
                   {cp.summary}
                 </span>
               </div>
 
-              <span className="h-4 w-px bg-white/15 shrink-0" />
+              <span className="h-4 w-px bg-[var(--vd-hairline)] shrink-0" />
 
-              {/* Controls */}
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
@@ -180,17 +137,16 @@ export function GuidedTourOverlay({
                     onExecuteCheckpoint(JUDGE_CHECKPOINTS[prevIdx]);
                   }}
                   aria-label="Previous step"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 text-slate-200 hover:bg-white/10 disabled:opacity-35 transition-colors"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-sm btn-ghost disabled:opacity-35"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <ArrowLeft className="h-3.5 w-3.5 stroke-[1.5]" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onExecuteCheckpoint(cp)}
-                  className="inline-flex items-center gap-1 rounded-full bg-indigo-500 px-3 h-7 text-xs font-semibold text-white hover:bg-indigo-400 transition-colors whitespace-nowrap"
+                  className="btn-primary rounded-sm px-3 h-7 text-xs font-medium whitespace-nowrap"
                 >
-                  <Play className="h-3 w-3 fill-current" />
                   {cp.actionLabel}
                 </button>
 
@@ -203,18 +159,20 @@ export function GuidedTourOverlay({
                       onExecuteCheckpoint(JUDGE_CHECKPOINTS[nextIdx]);
                     }}
                     aria-label="Next step"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 text-slate-200 hover:bg-white/10 transition-colors"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-sm btn-ghost"
                   >
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <ArrowRight className="h-3.5 w-3.5 stroke-[1.5]" />
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onClose}
                     aria-label="Finish tour"
-                    className="inline-flex h-7 items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30 transition-colors"
+                    className={cn(
+                      "inline-flex h-7 items-center rounded-sm border px-2.5 text-xs font-medium",
+                      "border-[var(--vd-sage-border)] bg-[var(--vd-sage-soft)] tone-sage"
+                    )}
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
                     Done
                   </button>
                 )}
@@ -223,18 +181,18 @@ export function GuidedTourOverlay({
                   type="button"
                   onClick={() => setCollapsed(true)}
                   aria-label="Collapse walkthrough"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
+                  className="inline-flex h-7 w-7 items-center justify-center ink-muted hover:ink transition-colors"
                 >
-                  <ChevronDown className="h-3.5 w-3.5" />
+                  <ChevronDown className="h-3.5 w-3.5 stroke-[1.5]" />
                 </button>
 
                 <button
                   type="button"
                   onClick={onClose}
                   aria-label="Close walkthrough"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
+                  className="inline-flex h-7 w-7 items-center justify-center ink-muted hover:ink transition-colors"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-3.5 w-3.5 stroke-[1.5]" />
                 </button>
               </div>
             </div>

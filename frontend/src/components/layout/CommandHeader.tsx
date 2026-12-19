@@ -1,22 +1,17 @@
 "use client";
 
-import React from "react";
-import { motion } from "framer-motion";
+import React, { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  Activity,
-  AlertOctagon,
+  ChevronDown,
   Compass,
-  Lock,
   Moon,
   Plus,
-  RefreshCw,
   Search,
   ShieldCheck,
   Sun,
-  UserCheck,
 } from "lucide-react";
 import { AnimatedNumber } from "@/components/common/AnimatedNumber";
-import { SpotlightCard } from "@/components/common/SpotlightCard";
 import { PipelineStepper } from "@/components/layout/PipelineStepper";
 import { cn, getConclusionGateLabel, toNumber } from "@/lib/utils";
 import { DealState, DemoProfile, TabKey, UserRole } from "@/types/veridesk";
@@ -43,7 +38,7 @@ const PROFILE_OPTIONS: Array<{
   label: string;
 }> = [
   { id: "tonbo_mainboard", label: "Tonbo" },
-  { id: "synthetic_sme", label: "SME" },
+  { id: "synthetic_sme", label: "Precision Aero (SME)" },
   { id: "adversarial_hard_block", label: "Adversarial" },
 ];
 
@@ -52,26 +47,26 @@ const ROLE_OPTIONS: Array<{
   label: string;
   hint: string;
 }> = [
-  { id: "IC_APPROVER", label: "IC", hint: "IC_APPROVER · Full Access + Sign-Off" },
-  { id: "ANALYST", label: "Analyst", hint: "ANALYST · T4 Capital Base Masked" },
-  { id: "AUDITOR", label: "Auditor", hint: "AUDITOR · Read-Only + Hash Verify" },
+  { id: "IC_APPROVER", label: "IC", hint: "IC Approver: full access and sign-off" },
+  { id: "ANALYST", label: "Analyst", hint: "Analyst: internal capital base masked" },
+  { id: "AUDITOR", label: "Auditor", hint: "Auditor: read-only verification" },
 ];
 
-const TABS: Array<{ id: TabKey; label: string; step: string }> = [
+const TABS: Array<{ id: TabKey; step: string; label: string }> = [
   { id: "ingestion", step: "01", label: "Ingestion & Firewall" },
-  { id: "facts", step: "02", label: "X-Ray Evidence" },
+  { id: "facts", step: "02", label: "Evidence X-Ray" },
   { id: "analytics", step: "03", label: "Valuation & Policy" },
-  { id: "conflicts", step: "04", label: "Conflict Queue" },
-  { id: "deliverables", step: "05", label: "IC Studio & Audit" },
+  { id: "conflicts", step: "04", label: "Conflicts" },
+  { id: "deliverables", step: "05", label: "IC Note & Audit" },
 ];
 
-function formatBlockerSummary(raw: string): string {
+function formatBlockerLine(raw: string): string {
   return raw
     .replace(/CONF-([a-z0-9_]+)-[a-f0-9]{4,}/gi, "$1")
-    .replace(/BLOCKING_CONFLICTS:\s*/i, "Conflict: ")
-    .replace(/CRITICAL_SLOTS_UNRESOLVED:\s*/i, "Missing slot: ")
-    .replace(/LIM_MAINBOARD_15:\s*FAIL\s*/i, "15% cap breached ")
-    .replace(/LIM_SME_1_5:\s*FAIL\s*/i, "1.5% SME cap breached ");
+    .replace(/BLOCKING_CONFLICTS:\s*/i, "Unresolved conflict: ")
+    .replace(/CRITICAL_SLOTS_UNRESOLVED:\s*/i, "Missing critical slot: ")
+    .replace(/LIM_MAINBOARD_15:\s*FAIL\s*/i, "Mainboard 15% cap exceeded ")
+    .replace(/LIM_SME_1_5:\s*FAIL\s*/i, "SME 1.5% cap exceeded ");
 }
 
 export function CommandHeader({
@@ -90,25 +85,29 @@ export function CommandHeader({
   onOpenTour,
   tourOpen,
 }: CommandHeaderProps) {
+  const [pipelineOpen, setPipelineOpen] = useState(false);
+
   const gate = getConclusionGateLabel(deal);
+  const gateText =
+    gate.label === "HARD_BLOCK"
+      ? "Blocked"
+      : gate.label === "CONDITIONAL"
+        ? "Conditional"
+        : "Ready";
+
   const issuerName =
     deal.slots.issuer_name?.text_value ||
     deal.slots.issuer_name?.raw_text ||
-    (deal.deal_profile === "SME" ? "Precision Aero" : "Tonbo Imaging India");
+    (deal.deal_profile === "SME"
+      ? "Precision Aero Technologies Limited"
+      : "Tonbo Imaging India Limited");
 
   const netIssueCr = toNumber(
     deal.metrics.net_issue_size_cr?.result_decimal ??
       deal.metrics.gross_issue_size_cr?.result_decimal,
     0
   );
-  const grossIssueCr = toNumber(
-    deal.metrics.gross_issue_size_cr?.result_decimal,
-    0
-  );
   const mcapCr = toNumber(deal.metrics.post_issue_mc_upper_cr?.result_decimal, 0);
-  const upperPe = deal.metrics.upper_pe_fy26?.result_decimal
-    ? toNumber(deal.metrics.upper_pe_fy26.result_decimal, 0)
-    : null;
 
   const limitRuleId =
     deal.deal_profile === "SME" ? "LIM_SME_1_5" : "LIM_MAINBOARD_15";
@@ -118,17 +117,9 @@ export function CommandHeader({
   const headroomCr = limitCheck?.headroom
     ? toNumber(limitCheck.headroom, 0)
     : 0;
-  const utilPct = limitCheck?.utilization_pct
-    ? toNumber(limitCheck.utilization_pct, 0)
-    : 0;
   const isBreached = headroomCr < 0 || limitCheck?.status === "FAIL";
 
   const formulaCount = deal.excel_formula_count ?? 0;
-  const cal = deal.confidence_calibration_summary;
-  const totalMs =
-    typeof deal.stage_timings_ms?.total_ms === "number"
-      ? deal.stage_timings_ms.total_ms
-      : null;
   const openConflictsCount = deal.conflicts.filter(
     (c) => c.is_blocking || c.resolution_status === "OPEN"
   ).length;
@@ -137,44 +128,73 @@ export function CommandHeader({
     deal.slots.fresh_issue_shares?.state === "NIL"
       ? "100% OFS"
       : deal.deal_profile === "SME"
-        ? "100% FRESH"
-        : "MIXED ISSUE";
+        ? "100% fresh"
+        : "Mixed issue";
   const rawRoute = deal.issue_route || "REG_6_1";
-  const routeTag = rawRoute.replace(/^REG_(\d+)_(\d+)$/, "REG $1($2)");
+  const routeTag = rawRoute.replace(/^REG_(\d+)_(\d+)$/, "SEBI Reg $1($2)");
+  const profileTag = deal.deal_profile === "SME" ? "SME" : "Mainboard";
 
-  const kpiTileCls =
-    "surface-card surface-card-hover rounded-2xl px-3.5 py-2.5 flex flex-col justify-between min-w-0";
+  const readyStages =
+    1 +
+    (deal.confidence_calibration_summary.critical_slots_verified >=
+    deal.confidence_calibration_summary.critical_slots_total
+      ? 1
+      : 0) +
+    (openConflictsCount === 0 ? 1 : 0) +
+    1 +
+    (deal.hard_block ? 0 : 1) +
+    (deal.hard_block ? 0 : 1) +
+    (deal.audit_summary.valid ? 1 : 0);
 
   return (
     <>
-      {/* Layer 1 — Single-Row Floating Top Bar (h-14, sticky top-0 z-40) */}
+      {/* Single-Row Top Bar (h-14, strictly 1 unclipped row at 1366x768 & 1440x900) */}
       <header
         data-command-header="true"
-        className="topbar-glass sticky top-0 z-40 h-14 w-full"
+        className="desk-topbar sticky top-0 z-40 h-14 w-full"
       >
         <div
           data-header-top-row="true"
-          className="mx-auto flex h-full max-w-[1380px] flex-nowrap items-center justify-between gap-3 px-4 sm:px-6"
+          className="mx-auto flex h-full max-w-[1360px] flex-nowrap items-center justify-between gap-3 px-4 sm:px-6"
         >
-          {/* Left: Wordmark + Compact Deal Switcher Pill */}
+          {/* Left: Minimal geometric mark + segmented deal switcher */}
           <div className="flex flex-nowrap items-center gap-3 shrink-0">
             <div className="flex items-center gap-2 shrink-0">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 border border-white/20 shadow-[0_0_18px_rgba(99,102,241,0.35)] shrink-0">
-                <ShieldCheck className="h-4 w-4 text-white stroke-[1.75]" />
-              </div>
-              <span className="text-sm font-semibold tracking-tight vd-text whitespace-nowrap inline-flex items-baseline gap-1">
-                <span>VeriDesk</span>
-                <span className="vd-muted font-medium">DCM</span>
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+                className="ink shrink-0"
+              >
+                <rect
+                  x="2"
+                  y="2"
+                  width="20"
+                  height="20"
+                  rx="3"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                />
+                <path
+                  d="M7.5 8L12 16L16.5 8"
+                  stroke="var(--vd-brass)"
+                  strokeWidth="1.7"
+                  strokeLinecap="square"
+                />
+              </svg>
+              <span className="text-sm font-semibold tracking-tight ink whitespace-nowrap">
+                VeriDesk
               </span>
             </div>
 
-            <span className="h-4 w-px bg-[var(--vd-border)] shrink-0" />
+            <span className="h-4 w-px bg-[var(--vd-hairline)] shrink-0" />
 
             <div
               role="group"
               aria-label="Deal presets"
-              className="flex flex-nowrap items-center gap-0.5 rounded-xl p-0.5 border border-[var(--vd-border)] shrink-0"
-              style={{ background: "var(--vd-pill-track)" }}
+              className="flex flex-nowrap items-center gap-0.5 shrink-0"
             >
               {PROFILE_OPTIONS.map((p) => {
                 const selected = activeProfile === p.id;
@@ -185,39 +205,13 @@ export function CommandHeader({
                     disabled={loading}
                     onClick={() => onSelectProfile(p.id)}
                     className={cn(
-                      "relative rounded-[9px] px-2.5 py-1 text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap",
+                      "rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150",
                       selected
-                        ? "text-white"
-                        : "vd-muted hover:vd-text"
+                        ? "bg-[var(--vd-surface-hover)] ink"
+                        : "ink-muted hover:ink hover:bg-[var(--vd-surface-hover)]"
                     )}
                   >
-                    {selected && (
-                      <motion.span
-                        layoutId="activeProfilePill"
-                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                        className={cn(
-                          "absolute inset-0 rounded-[9px] border border-white/20 shadow-sm",
-                          p.id === "adversarial_hard_block"
-                            ? "bg-gradient-to-r from-rose-600 to-rose-700"
-                            : p.id === "synthetic_sme"
-                              ? "bg-gradient-to-r from-emerald-600 to-teal-600"
-                              : "bg-gradient-to-r from-indigo-600 to-violet-600"
-                        )}
-                      />
-                    )}
-                    <span
-                      className={cn(
-                        "relative z-10 h-1.5 w-1.5 rounded-full shrink-0",
-                        selected
-                          ? "bg-white"
-                          : p.id === "adversarial_hard_block"
-                            ? "bg-rose-400"
-                            : p.id === "synthetic_sme"
-                              ? "bg-emerald-400"
-                              : "bg-indigo-400"
-                      )}
-                    />
-                    <span className="relative z-10">{p.label}</span>
+                    {p.label}
                   </button>
                 );
               })}
@@ -225,43 +219,40 @@ export function CommandHeader({
                 type="button"
                 onClick={onOpenUpload}
                 className={cn(
-                  "rounded-[9px] px-2.5 py-1 text-xs font-medium transition-colors flex items-center gap-1 whitespace-nowrap",
+                  "rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap inline-flex items-center gap-1 transition-colors duration-150",
                   activeProfile === "custom"
-                    ? "bg-indigo-600 text-white"
-                    : "vd-accent hover:bg-[var(--vd-accent-soft)]"
+                    ? "bg-[var(--vd-surface-hover)] tone-brass"
+                    : "ink-muted hover:ink hover:bg-[var(--vd-surface-hover)]"
                 )}
               >
-                <Plus className="h-3.5 w-3.5 stroke-[1.75]" />
+                <Plus className="h-3.5 w-3.5 stroke-[1.5]" />
                 <span>Upload</span>
               </button>
             </div>
           </div>
 
-          {/* Center: ⌘K Quick Command Trigger */}
+          {/* Center: Quiet Ctrl K trigger */}
           <button
             type="button"
             data-command-trigger="true"
             onClick={onOpenPalette}
-            className="hidden md:flex items-center justify-between gap-2 w-[235px] lg:w-[258px] xl:w-[296px] h-8 rounded-xl border border-[var(--vd-border)] px-3 text-xs vd-muted hover:border-[var(--vd-border-strong)] hover:vd-text transition-colors shrink"
-            style={{ background: "var(--vd-pill-track)" }}
+            className="hidden md:flex items-center justify-between gap-2 w-[224px] lg:w-[250px] xl:w-[280px] h-8 rounded-md border desk-border desk-sunk px-3 text-xs ink-muted hover:ink hover:border-[var(--vd-hairline-strong)] transition-colors duration-150 shrink"
           >
             <span className="inline-flex items-center gap-2 min-w-0 truncate">
-              <Search className="h-3.5 w-3.5 shrink-0 stroke-[1.75]" />
-              <span className="truncate">Search slots, checks, actions...</span>
+              <Search className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+              <span className="truncate">Search slots or actions…</span>
             </span>
-            <kbd className="inline-flex items-center rounded border border-[var(--vd-border)] px-1.5 py-0.5 font-mono text-[11px] leading-none vd-dim shrink-0">
-              ⌘K
+            <kbd className="font-mono text-xs leading-none ink-muted shrink-0">
+              Ctrl K
             </kbd>
           </button>
 
-          {/* Right: RBAC Toggle, Gate Pill, Tour Icon, Theme Toggle */}
+          {/* Right: Role switcher, concise gate status pill, walkthrough, theme */}
           <div className="flex flex-nowrap items-center gap-2 shrink-0">
             <div
               role="group"
-              aria-label="RBAC role"
-              className="flex flex-nowrap items-center rounded-lg border border-[var(--vd-border)] p-0.5 shrink-0"
-              style={{ background: "var(--vd-pill-track)" }}
-              title="Switch RBAC role to verify live T4 capital base masking"
+              aria-label="User role"
+              className="flex flex-nowrap items-center rounded-md border desk-border p-0.5 shrink-0"
             >
               {ROLE_OPTIONS.map((r) => {
                 const isRole = activeRole === r.id;
@@ -273,12 +264,10 @@ export function CommandHeader({
                     onClick={() => onChangeRole(r.id)}
                     title={r.hint}
                     className={cn(
-                      "rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap",
+                      "rounded-sm px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors duration-150",
                       isRole
-                        ? theme === "light"
-                          ? "bg-slate-900 text-white shadow-sm"
-                          : "bg-white text-[#04070E] shadow-sm"
-                        : "vd-muted hover:vd-text"
+                        ? "bg-[var(--vd-surface-hover)] ink"
+                        : "ink-muted hover:ink"
                     )}
                   >
                     {r.label}
@@ -287,53 +276,42 @@ export function CommandHeader({
               })}
             </div>
 
-            <div
+            <span
               data-gate-pill={gate.label}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 h-8 text-xs font-semibold font-num whitespace-nowrap shrink-0",
+                "inline-flex items-center gap-1.5 rounded-md border px-2.5 h-8 text-xs font-medium whitespace-nowrap shrink-0",
                 gate.tone === "crimson" &&
-                  "bg-[var(--vd-rose-soft)] border-[var(--vd-rose-border)] vd-rose",
+                  "border-[var(--vd-vermilion-border)] bg-[var(--vd-vermilion-soft)] tone-vermilion",
                 gate.tone === "amber" &&
-                  "bg-[var(--vd-amber-soft)] border-[var(--vd-amber-border)] vd-amber",
+                  "border-[var(--vd-ochre-border)] bg-[var(--vd-ochre-soft)] tone-ochre",
                 gate.tone === "emerald" &&
-                  "bg-[var(--vd-emerald-soft)] border-[var(--vd-emerald-border)] vd-emerald"
+                  "border-[var(--vd-sage-border)] bg-[var(--vd-sage-soft)] tone-sage"
               )}
             >
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span
-                  className={cn(
-                    "absolute inline-flex h-full w-full rounded-full opacity-75",
-                    gate.tone === "crimson" && "bg-rose-400 animate-ping",
-                    gate.tone === "amber" && "bg-amber-400",
-                    gate.tone === "emerald" && "bg-emerald-400"
-                  )}
-                />
-                <span
-                  className={cn(
-                    "relative inline-flex rounded-full h-2 w-2",
-                    gate.tone === "crimson" && "bg-rose-500",
-                    gate.tone === "amber" && "bg-amber-500",
-                    gate.tone === "emerald" && "bg-emerald-500"
-                  )}
-                />
-              </span>
-              <span>{gate.label}</span>
-            </div>
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full shrink-0",
+                  gate.tone === "crimson" && "bg-[var(--vd-vermilion)]",
+                  gate.tone === "amber" && "bg-[var(--vd-ochre)]",
+                  gate.tone === "emerald" && "bg-[var(--vd-sage)]"
+                )}
+              />
+              <span>{gateText}</span>
+            </span>
 
             <button
               type="button"
               onClick={onOpenTour}
-              title="Toggle 90-second Judge Walkthrough"
+              title="Toggle walkthrough"
               aria-label="Toggle guided tour"
               className={cn(
-                "inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors shrink-0",
+                "inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors duration-150 shrink-0",
                 tourOpen
-                  ? "bg-indigo-600 text-white border-indigo-400/60 shadow-[0_0_16px_rgba(99,102,241,0.4)]"
-                  : "border-[var(--vd-border)] vd-muted hover:vd-text hover:border-[var(--vd-border-strong)]"
+                  ? "border-[var(--vd-brass-border)] bg-[var(--vd-brass-soft)] tone-brass"
+                  : "desk-border ink-muted hover:ink hover:bg-[var(--vd-surface-hover)]"
               )}
-              style={!tourOpen ? { background: "var(--vd-pill-track)" } : undefined}
             >
-              <Compass className="h-4 w-4 stroke-[1.6]" />
+              <Compass className="h-4 w-4 stroke-[1.5]" />
             </button>
 
             <button
@@ -341,190 +319,121 @@ export function CommandHeader({
               onClick={onToggleTheme}
               title={
                 theme === "obsidian"
-                  ? "Switch to Executive Light mode"
-                  : "Switch to Obsidian Dark mode"
+                  ? "Switch to Executive Paper light mode"
+                  : "Switch to Warm Matte Ink dark mode"
               }
               aria-label="Toggle color theme"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--vd-border)] vd-muted hover:vd-text hover:border-[var(--vd-border-strong)] transition-colors shrink-0"
-              style={{ background: "var(--vd-pill-track)" }}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border desk-border ink-muted hover:ink hover:bg-[var(--vd-surface-hover)] transition-colors duration-150 shrink-0"
             >
               {theme === "obsidian" ? (
-                <Sun className="h-4 w-4 stroke-[1.6]" />
+                <Sun className="h-4 w-4 stroke-[1.5]" />
               ) : (
-                <Moon className="h-4 w-4 stroke-[1.6]" />
+                <Moon className="h-4 w-4 stroke-[1.5]" />
               )}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Layer 2 — Unified Deal Hero Strip + Merged Tab & Telemetry Micro-Bar */}
-      <section className="relative z-10 mx-auto w-full max-w-[1380px] px-4 sm:px-6 pt-2.5 pb-0.5 space-y-2.5">
-        {/* Compact Deal Hero Row */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-          <div className="lg:col-span-4 flex flex-col justify-center min-w-0 py-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl xl:text-[23px] font-semibold tracking-tight vd-text leading-tight truncate">
-                {issuerName}
-              </h1>
-              {loading && (
-                <span className="inline-flex items-center gap-1 text-xs vd-accent shrink-0">
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                  Sync
-                </span>
-              )}
-            </div>
-
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-num">
-              <span className="rounded-md surface-sub px-2 py-0.5 vd-text-2 font-medium whitespace-nowrap">
-                v{deal.calc_version} · {deal.deal_profile} · {routeTag} · {issueStructureTag}
-              </span>
+      {/* Frameless Editorial Deal Header + Underline Navigation */}
+      <section className="mx-auto w-full max-w-[1360px] px-4 sm:px-6">
+        <div className="py-5 border-b desk-border flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          {/* Deal Headline in Instrument Serif */}
+          <div className="min-w-0 max-w-xl">
+            <h1 className="font-display text-[32px] xl:text-[38px] leading-[1.08] tracking-[-0.015em] font-normal ink">
+              {issuerName}
+            </h1>
+            <p className="mt-2 text-xs ink-2 font-num flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>{profileTag}</span>
+              <span className="ink-muted">·</span>
+              <span>{issueStructureTag}</span>
+              <span className="ink-muted">·</span>
+              <span>{routeTag}</span>
+              <span className="ink-muted">·</span>
+              <span>Human sign-off required</span>
               {deal.role_context.capital_base.masked && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[var(--vd-amber-border)] bg-[var(--vd-amber-soft)] px-2 py-0.5 font-medium vd-amber whitespace-nowrap">
-                  <Lock className="h-3 w-3" />
-                  T4 Masked
-                </span>
+                <>
+                  <span className="ink-muted">·</span>
+                  <span className="tone-ochre font-medium">
+                    Capital base masked
+                  </span>
+                </>
               )}
-            </div>
-
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs vd-muted font-num">
-              <span>
-                Band ₹{deal.slots.lower_price_band?.decimal_value || "—"}–₹
-                {deal.slots.upper_price_band?.decimal_value || "—"}
-              </span>
-              <span className="vd-dim">·</span>
-              <span>
-                Bid <span className="font-semibold vd-text">₹{deal.bid_params.proposed_bid_cr} Cr</span>
-              </span>
-              <span className="vd-dim">·</span>
-              <span className="inline-flex items-center gap-1 vd-emerald whitespace-nowrap">
-                <UserCheck className="h-3.5 w-3.5 stroke-[1.75]" />
-                Human Sign-Off Mandatory
-              </span>
-            </div>
-
+            </p>
             {deal.hard_block && deal.hard_block_reasons.length > 0 && (
-              <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)] px-2.5 py-1 text-xs vd-rose max-w-full">
-                <AlertOctagon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate font-medium">
-                  {deal.hard_block_reasons.length} trigger
-                  {deal.hard_block_reasons.length > 1 ? "s" : ""} ·{" "}
-                  {formatBlockerSummary(deal.hard_block_reasons[0])}
+              <p className="mt-2 text-xs tone-vermilion flex items-center gap-1.5 min-w-0">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--vd-vermilion)] shrink-0" />
+                <span className="truncate">
+                  {formatBlockerLine(deal.hard_block_reasons[0])}
                 </span>
-              </div>
+              </p>
             )}
           </div>
 
-          {/* 4 Crisp Inline Bento KPI Stat Modules */}
-          <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <SpotlightCard className={kpiTileCls}>
-              <div className="flex items-center justify-between gap-1 text-xs vd-muted">
-                <span className="truncate">Net Issue Size</span>
-                <span className="vd-accent font-medium shrink-0">
-                  {deal.slots.fresh_issue_shares?.state === "NIL" ? "OFS" : "Fresh"}
-                </span>
-              </div>
-              <div className="mt-1 text-xl xl:text-[22px] font-bold font-num vd-text whitespace-nowrap leading-tight">
+          {/* 4 Unboxed Focal Figures separated ONLY by 1px vertical hairlines */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 sm:divide-x divide-[var(--vd-hairline)] gap-y-4 sm:gap-y-0 shrink-0">
+            <div className="sm:pr-6">
+              <div className="text-xl xl:text-[23px] font-medium font-num ink whitespace-nowrap leading-tight">
                 {netIssueCr > 0 ? (
                   <AnimatedNumber value={netIssueCr} decimals={2} prefix="₹" suffix=" Cr" />
                 ) : (
-                  <span className="vd-rose">BLOCKED</span>
+                  <span className="tone-vermilion">Blocked</span>
                 )}
               </div>
-              <div className="mt-1 text-xs font-num vd-muted truncate">
-                Gross ₹{grossIssueCr.toFixed(2)} Cr · Drift ₹
-                {toNumber(deal.metrics.issue_size_identity_drift_cr?.result_decimal, 0).toFixed(2)}
+              <div className="mt-1 text-xs ink-muted whitespace-nowrap">
+                Net issue size
               </div>
-            </SpotlightCard>
+            </div>
 
-            <SpotlightCard className={kpiTileCls}>
-              <div className="flex items-center justify-between gap-1 text-xs vd-muted">
-                <span className="truncate">Post-Issue MCap</span>
-                <span className="vd-violet font-medium font-num shrink-0">
-                  {deal.metrics.post_issue_free_float_pct?.display_value || "—"}
-                </span>
-              </div>
-              <div className="mt-1 text-xl xl:text-[22px] font-bold font-num vd-text whitespace-nowrap leading-tight">
+            <div className="sm:px-6">
+              <div className="text-xl xl:text-[23px] font-medium font-num ink whitespace-nowrap leading-tight">
                 {mcapCr > 0 ? (
                   <AnimatedNumber value={mcapCr} decimals={2} prefix="₹" suffix=" Cr" />
                 ) : (
-                  <span className="vd-rose">BLOCKED</span>
+                  <span className="tone-vermilion">Blocked</span>
                 )}
               </div>
-              <div className="mt-1 text-xs font-num vd-muted truncate">
-                P/E {upperPe !== null ? `${upperPe.toFixed(2)}x` : "BLOCKED"} · P/B{" "}
-                {deal.metrics.ofs_safe_pb_fy26?.display_value || "—"}
+              <div className="mt-1 text-xs ink-muted whitespace-nowrap">
+                Post-issue market cap
               </div>
-            </SpotlightCard>
+            </div>
 
-            <SpotlightCard
-              className={cn(
-                kpiTileCls,
-                isBreached && "border-[var(--vd-rose-border)] bg-[var(--vd-rose-soft)]"
-              )}
-            >
-              <div className="flex items-center justify-between gap-1 text-xs vd-muted">
-                <span className="truncate">
-                  {deal.deal_profile === "SME" ? "SME Headroom" : "Headroom (15%)"}
-                </span>
-                <span
-                  className={cn(
-                    "font-num font-semibold shrink-0",
-                    isBreached ? "vd-rose" : "vd-emerald"
-                  )}
-                >
-                  {utilPct.toFixed(1)}%
-                </span>
-              </div>
+            <div className="sm:px-6">
               <div
                 className={cn(
-                  "mt-1 text-xl xl:text-[22px] font-bold font-num whitespace-nowrap leading-tight",
-                  isBreached ? "vd-rose" : "vd-text"
+                  "text-xl xl:text-[23px] font-medium font-num whitespace-nowrap leading-tight",
+                  isBreached ? "tone-vermilion" : "ink"
                 )}
               >
                 <AnimatedNumber value={headroomCr} decimals={2} prefix="₹" suffix=" Cr" />
               </div>
-              <div className="mt-1 text-xs vd-muted truncate">
-                {isBreached
-                  ? "Cap Breached · Blocked"
-                  : deal.hard_block
-                    ? "Cap OK · Conflict Gate"
-                    : "Within Policy Envelope"}
+              <div className="mt-1 text-xs ink-muted whitespace-nowrap">
+                {deal.deal_profile === "SME"
+                  ? "SME headroom"
+                  : "Mainboard headroom"}
               </div>
-            </SpotlightCard>
+            </div>
 
-            <SpotlightCard className={kpiTileCls}>
-              <div className="flex items-center justify-between gap-1 text-xs vd-muted">
-                <span className="truncate">Model Parity</span>
-                <span className="vd-emerald font-medium shrink-0">Decimal-28</span>
-              </div>
-              <div className="mt-1 text-xl xl:text-[22px] font-bold font-num vd-text whitespace-nowrap leading-tight">
+            <div className="sm:pl-6">
+              <div className="text-xl xl:text-[23px] font-medium font-num ink whitespace-nowrap leading-tight">
                 <AnimatedNumber value={formulaCount} decimals={0} />
-                <span className="ml-1.5 text-xs font-medium vd-accent">
-                  Live Formulas
-                </span>
               </div>
-              <div className="mt-1 flex items-center gap-1 text-xs font-num vd-muted truncate">
-                <Activity className="h-3.5 w-3.5 vd-emerald shrink-0 stroke-[1.75]" />
-                <span>
-                  {cal.critical_slots_verified}/{cal.critical_slots_total} crit
-                  {totalMs !== null ? ` · ${totalMs}ms` : ""} · 0 #REF!
-                </span>
+              <div className="mt-1 text-xs ink-muted whitespace-nowrap">
+                Live Excel formulas
               </div>
-            </SpotlightCard>
+            </div>
           </div>
         </div>
 
-        {/* Merged Navigation 5-Tab Bar + 34px 7-Stage Pipeline Micro-Bar */}
-        <div className="surface-card rounded-2xl overflow-hidden">
+        {/* Crisp Horizontal Underline 5-Tab Nav + Clickable Pipeline Summary */}
+        <div className="relative border-b desk-border flex items-center justify-between gap-4">
           <nav
-            aria-label="VeriDesk Terminal Views"
-            className="flex flex-nowrap items-center gap-1 px-2 py-1.5 overflow-x-auto no-scrollbar"
+            aria-label="VeriDesk views"
+            className="flex flex-nowrap items-center gap-6 overflow-x-auto no-scrollbar"
           >
             {TABS.map((t) => {
               const isActive = activeTab === t.id;
-              const showAlertBadge =
-                t.id === "conflicts" && openConflictsCount > 0;
+              const showCount = t.id === "conflicts" && openConflictsCount > 0;
               return (
                 <button
                   key={t.id}
@@ -532,41 +441,68 @@ export function CommandHeader({
                   data-tab-btn={t.id}
                   onClick={() => onSelectTab(t.id)}
                   className={cn(
-                    "relative rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0",
-                    isActive ? "text-white" : "vd-muted hover:vd-text"
+                    "relative py-3 text-[13px] font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-2 transition-colors duration-150",
+                    isActive ? "ink" : "ink-muted hover:ink"
                   )}
                 >
-                  {isActive && (
-                    <motion.span
-                      layoutId="activeTerminalTab"
-                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 rounded-xl bg-gradient-to-r from-indigo-600/90 to-violet-600/90 border border-white/20 shadow-[0_6px_20px_-8px_rgba(99,102,241,0.7)]"
-                    />
-                  )}
                   <span
                     className={cn(
-                      "relative z-10 font-mono text-[11px]",
-                      isActive ? "text-indigo-100" : "vd-dim"
+                      "font-mono text-xs",
+                      isActive ? "tone-brass" : "ink-muted"
                     )}
                   >
                     {t.step}
                   </span>
-                  <span className="relative z-10">{t.label}</span>
-                  {showAlertBadge && (
-                    <span className="relative z-10 inline-flex items-center justify-center rounded-full bg-rose-500 px-1.5 py-0 font-num text-[11px] font-bold text-white leading-tight">
+                  <span>{t.label}</span>
+                  {showCount && (
+                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--vd-vermilion-soft)] px-1 font-num text-xs font-medium tone-vermilion">
                       {openConflictsCount}
                     </span>
+                  )}
+                  {isActive && (
+                    <motion.span
+                      layoutId="editorialTabRule"
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="absolute inset-x-0 bottom-[-1px] h-[1.5px] bg-[var(--vd-brass)]"
+                    />
                   )}
                 </button>
               );
             })}
           </nav>
 
-          <PipelineStepper
-            deal={deal}
-            activeTab={activeTab}
-            onJumpTab={onSelectTab}
-          />
+          {/* Far-Right Clickable Pipeline Summary */}
+          <button
+            type="button"
+            data-pipeline-trigger="true"
+            onClick={() => setPipelineOpen((v) => !v)}
+            className="hidden lg:inline-flex items-center gap-2 py-2.5 text-xs ink-2 hover:ink whitespace-nowrap shrink-0 transition-colors duration-150"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 tone-sage stroke-[1.5]" />
+            <span className="font-num">{readyStages}/7 pipeline</span>
+            <span className="ink-muted">·</span>
+            <span className="font-num tone-sage">0B egress</span>
+            <ChevronDown
+              className={cn(
+                "h-3.5 w-3.5 ink-muted transition-transform duration-150",
+                pipelineOpen && "rotate-180"
+              )}
+            />
+          </button>
+
+          <AnimatePresence>
+            {pipelineOpen && (
+              <PipelineStepper
+                deal={deal}
+                activeTab={activeTab}
+                onJumpTab={(tab) => {
+                  setPipelineOpen(false);
+                  onSelectTab(tab);
+                }}
+                onClose={() => setPipelineOpen(false)}
+              />
+            )}
+          </AnimatePresence>
         </div>
       </section>
     </>

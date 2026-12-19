@@ -108,12 +108,10 @@ export function TerminalApp() {
   const [tourStep, setTourStep] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
-  // Sync HTML theme class
   useEffect(() => {
     document.documentElement.classList.toggle("theme-light", theme === "light");
   }, [theme]);
 
-  // Global Cmd+K / Ctrl+K shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -202,11 +200,11 @@ export function TerminalApp() {
               : "info",
         title:
           profile === "tonbo_mainboard"
-            ? "Tonbo Mainboard Loaded"
+            ? "Tonbo loaded"
             : profile === "synthetic_sme"
-              ? "Precision Aero (Synthetic SME) Loaded"
-              : "Adversarial HARD_BLOCK Fixture Loaded",
-        description: `Active RBAC view: ${activeRole}`,
+              ? "Precision Aero (SME) loaded"
+              : "Adversarial fixture loaded",
+        description: `Viewing as ${activeRole.replace(/_/g, " ").toLowerCase()}`,
       });
     },
     [activeRole, loadDemoProfile, pushToast]
@@ -227,10 +225,10 @@ export function TerminalApp() {
       setDeal(updated);
       pushToast({
         tone: updated.role_context.capital_base.masked ? "warning" : "info",
-        title: `RBAC Switched: ${nextRole}`,
+        title: `Role switched to ${nextRole.replace(/_/g, " ").toLowerCase()}`,
         description: updated.role_context.capital_base.masked
-          ? "T4 capital base & internal bank inputs masked."
-          : "Full IC Approver capital base & attestation unlocked.",
+          ? "Internal capital base is masked."
+          : "Full capital base and sign-off enabled.",
       });
     } catch (err) {
       pushToast({
@@ -287,7 +285,7 @@ export function TerminalApp() {
         pushToast({
           tone: "success",
           title: `Downloaded ${filename}`,
-          description: "Immutable EXPORT event appended to SHA-256 chain.",
+          description: "Export event recorded in audit chain.",
           hash: refreshed.audit_summary.chain_head_hash,
         });
       } catch (err) {
@@ -332,7 +330,7 @@ export function TerminalApp() {
           pushToast({
             tone: "warning",
             title: "Read-only role",
-            description: `${activeRole} cannot run live simulations.`,
+            description: "Switch to IC or Analyst to run simulations.",
           });
           return;
         }
@@ -351,8 +349,8 @@ export function TerminalApp() {
           setDeal(breached);
           pushToast({
             tone: "error",
-            title: `₹${targetBid} Cr Stress Breach Active`,
-            description: "Exposure cap flipped to FAIL -> HARD_BLOCK engaged.",
+            title: `Simulation committed (₹${targetBid} Cr)`,
+            description: "Exposure ceiling exceeded; recommendation blocked.",
             hash: breached.audit_summary.chain_head_hash,
           });
           window.setTimeout(() => {
@@ -363,7 +361,7 @@ export function TerminalApp() {
         } catch (err) {
           pushToast({
             tone: "error",
-            title: "Breach simulation failed",
+            title: "Simulation failed",
             description: err instanceof Error ? err.message : String(err),
           });
         } finally {
@@ -377,7 +375,7 @@ export function TerminalApp() {
           pushToast({
             tone: "warning",
             title: "Read-only role",
-            description: `${activeRole} cannot inject adversarial conflicts.`,
+            description: "Switch to IC or Analyst to inject conflicts.",
           });
           return;
         }
@@ -390,15 +388,15 @@ export function TerminalApp() {
               competing_source: "Unverified Portal Snapshot (T5)",
               competing_value: "BSE Only (Disputed)",
               reason:
-                "Live adversarial conflict injection: T5 portal disputes dual BSE/NSE listing.",
+                "Adversarial conflict test: T5 portal disputes dual BSE/NSE listing.",
             },
             activeRole
           );
           setDeal(next);
           pushToast({
             tone: "error",
-            title: "HARD_BLOCK Triggered",
-            description: `Calc v${next.calc_version}: Section 10 Recommendation suppressed.`,
+            title: "Conflict injected",
+            description: "Section 10 recommendation blocked until resolved.",
             hash: next.audit_summary.chain_head_hash,
           });
         } catch (err) {
@@ -461,14 +459,14 @@ export function TerminalApp() {
         setDeal(breached);
         pushToast({
           tone: "error",
-          title: "Checkpoint 3: ₹700 Cr Breach Active",
-          description: "LIM_MAINBOARD_15 flipped to FAIL -> HARD_BLOCK engaged.",
+          title: "Simulation committed (₹700 Cr)",
+          description: "Mainboard 15% cap exceeded; gate blocked.",
           hash: breached.audit_summary.chain_head_hash,
         });
       } catch (err) {
         pushToast({
           tone: "warning",
-          title: "Simulation note",
+          title: "Simulation unavailable",
           description: err instanceof Error ? err.message : String(err),
         });
       } finally {
@@ -488,32 +486,28 @@ export function TerminalApp() {
 
   if (!deal && errorMsg) {
     return (
-      <div className="obsidian-shell flex items-center justify-center p-6">
+      <div className="desk-canvas flex items-center justify-center p-6">
         <AmbientCanvas variant="blocked" theme={theme} />
-        <div className="relative z-10 surface-card max-w-lg w-full rounded-2xl p-6 space-y-4 border-[var(--vd-rose-border)]">
-          <div className="flex items-center gap-3 vd-rose">
-            <AlertTriangle className="h-6 w-6 shrink-0" />
+        <div className="relative z-10 max-w-lg w-full border-t-2 border-t-[var(--vd-vermilion)] desk-surface p-6 space-y-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 tone-vermilion shrink-0 mt-0.5 stroke-[1.5]" />
             <div>
-              <h1 className="text-base font-bold vd-text">
-                VeriDesk Backend Connection Unavailable
+              <h1 className="text-base font-semibold ink">
+                Backend connection unavailable
               </h1>
-              <p className="text-xs vd-muted font-mono">{API_BASE}</p>
+              <p className="text-xs ink-muted font-mono mt-0.5">{API_BASE}</p>
             </div>
           </div>
-          <p className="text-xs vd-text-2 leading-relaxed">
-            Could not reach the FastAPI deterministic engine ({errorMsg}). Ensure{" "}
-            <code className="font-mono surface-sub px-1.5 py-0.5 rounded text-xs">
-              uvicorn backend.app.main:app --port 8000
-            </code>{" "}
-            is running (or wait 30s if the cloud container is waking), then retry.
+          <p className="text-xs ink-2 leading-relaxed">
+            Could not reach the FastAPI engine ({errorMsg}). Start the API server on port 8000 (or wait 30s if the hosted container is waking), then retry.
           </p>
           <button
             type="button"
             onClick={() => loadDemoProfile(getInitialPreset(), activeRole)}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition-colors"
+            className="btn-primary inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry Connection
+            <RefreshCw className="h-3.5 w-3.5 stroke-[1.5]" />
+            Retry connection
           </button>
         </div>
       </div>
@@ -530,7 +524,7 @@ export function TerminalApp() {
 
   return (
     <div
-      className="obsidian-shell flex flex-col"
+      className="desk-canvas flex flex-col"
       data-aura={`aura-${auraVariant}`}
       data-theme={theme}
     >
@@ -560,17 +554,17 @@ export function TerminalApp() {
 
         <main
           className={cn(
-            "mx-auto w-full max-w-[1380px] flex-1 px-4 sm:px-6 pt-3.5 transition-all",
-            tourOpen ? "pb-20" : "pb-10"
+            "mx-auto w-full max-w-[1360px] flex-1 px-4 sm:px-6 pt-6",
+            tourOpen ? "pb-20" : "pb-12"
           )}
         >
           <AnimatePresence mode="wait">
             <motion.div
               key={`${deal.deal_id}-${activeTab}`}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             >
               {activeTab === "ingestion" && (
                 <IngestionTab

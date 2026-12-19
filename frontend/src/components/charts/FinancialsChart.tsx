@@ -7,13 +7,13 @@ import {
   CartesianGrid,
   Cell,
   LabelList,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { AlertTriangle, TrendingDown, TrendingUp } from "lucide-react";
 import { toNumber } from "@/lib/utils";
 import { FinancialTimeseriesRow } from "@/types/veridesk";
 
@@ -44,7 +44,6 @@ export function FinancialsChart({
     wc_days: r.wc_days ? toNumber(r.wc_days, 0) : null,
   }));
 
-  const negOcfCount = chartData.filter((d) => d.ocf < 0).length;
   const stubRow = chartData.find((d) => d.is_stub);
   const hasStubLoss = chartData.some((d) => d.is_stub && d.pat < 0);
   const fullYearPeriods = chartData
@@ -55,93 +54,101 @@ export function FinancialsChart({
       ? `${fullYearPeriods[0]}–${fullYearPeriods[fullYearPeriods.length - 1]}`
       : fullYearPeriods[0] || "Reported";
   const dynamicSubtitle = stubRow
-    ? `${spanLabel} Audited + ${/stub/i.test(stubRow.period) ? stubRow.period : `${stubRow.period} Stub`}${hasStubLoss ? " · loss stub excluded from P/E" : ""}`
-    : `${spanLabel} Audited Restated Financials (₹ Cr)`;
+    ? `${spanLabel} audited plus ${stubRow.period}${hasStubLoss ? " — loss stub excluded from P/E" : ""}`
+    : `${spanLabel} audited restated financials (₹ Cr)`;
 
-  const axisColor = theme === "light" ? "#475569" : "#94A3B8";
-  const gridColor =
-    theme === "light" ? "rgba(15,23,42,0.08)" : "rgba(148,163,184,0.11)";
-  const cursorFill =
-    theme === "light" ? "rgba(15,23,42,0.04)" : "rgba(255,255,255,0.035)";
+  const isLight = theme === "light";
+  const revColor = isLight ? "#14161B" : "#F2F0EA";
+  const ebitdaColor = isLight ? "#656E7F" : "#818A9C";
+  const patColor = isLight ? "#9B6F33" : "#C99A5B";
+  const lossColor = isLight ? "#B42D3A" : "#D94B57";
+  const axisColor = isLight ? "#5B6372" : "#7D8494";
+  const gridColor = isLight ? "rgba(20,22,27,0.08)" : "rgba(242,240,234,0.07)";
+  const cursorFill = isLight ? "rgba(20,22,27,0.035)" : "rgba(242,240,234,0.035)";
   const minPat = Math.min(0, ...chartData.map((d) => d.pat));
-  const yMin = minPat < 0 ? Math.floor(minPat * 2.8) : 0;
+  const yMin = minPat < 0 ? Math.floor(minPat * 3.0) : 0;
 
   return (
-    <div className="surface-card rounded-2xl p-5 flex flex-col justify-between gap-4 h-full">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="flex flex-col justify-between gap-5 h-full">
+      {/* Editorial Header + Inline Legend */}
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold vd-text flex items-center gap-2">
-            {hasStubLoss ? (
-              <TrendingDown className="h-4 w-4 vd-rose stroke-[1.75]" />
-            ) : (
-              <TrendingUp className="h-4 w-4 vd-emerald stroke-[1.75]" />
-            )}
-            Restated Financial Trajectory (₹ Cr)
-          </h3>
-          <p className="text-xs vd-muted mt-0.5">{dynamicSubtitle}</p>
+          <h2 className="text-base font-medium ink">
+            Restated financial trajectory
+          </h2>
+          <p className="mt-0.5 text-xs ink-muted">{dynamicSubtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs font-medium vd-text-2">
+        <div className="flex flex-wrap items-center gap-4 text-xs ink-2">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-[3px] bg-blue-500" /> Revenue
+            <span
+              className="h-2 w-2 rounded-xs"
+              style={{ backgroundColor: revColor }}
+            />
+            Revenue
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-[3px] bg-indigo-400" /> EBITDA
+            <span
+              className="h-2 w-2 rounded-xs"
+              style={{ backgroundColor: ebitdaColor }}
+            />
+            EBITDA
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-[3px] bg-emerald-400" /> PAT
+            <span
+              className="h-2 w-2 rounded-xs"
+              style={{ backgroundColor: patColor }}
+            />
+            PAT
           </span>
           {hasStubLoss && (
-            <span className="inline-flex items-center gap-1.5 vd-rose font-semibold">
-              <span className="h-2.5 w-2.5 rounded-[3px] bg-rose-500" /> Loss Stub
+            <span className="inline-flex items-center gap-1.5 tone-vermilion">
+              <span
+                className="h-2 w-2 rounded-xs"
+                style={{ backgroundColor: lossColor }}
+              />
+              Loss stub
             </span>
           )}
         </div>
       </div>
 
-      <div className="h-[228px] w-full min-w-0">
+      {/* Borderless Editorial Grouped Bar Chart */}
+      <div className="h-[244px] w-full min-w-0">
         {mounted ? (
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={chartData}
               margin={{
-                top: 24,
-                right: 18,
-                left: -2,
-                bottom: minPat < 0 ? 10 : 4,
+                top: 22,
+                right: 12,
+                left: -6,
+                bottom: minPat < 0 ? 8 : 4,
               }}
-              barGap={6}
+              barGap={5}
             >
-              <defs>
-                <linearGradient id="vdGradRev" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#3B82F6" stopOpacity={0.96} />
-                  <stop offset="100%" stopColor="#1D4ED8" stopOpacity={0.68} />
-                </linearGradient>
-                <linearGradient id="vdGradEbitda" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#818CF8" stopOpacity={0.96} />
-                  <stop offset="100%" stopColor="#4F46E5" stopOpacity={0.68} />
-                </linearGradient>
-                <linearGradient id="vdGradPat" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#34D399" stopOpacity={0.96} />
-                  <stop offset="100%" stopColor="#059669" stopOpacity={0.68} />
-                </linearGradient>
-                <linearGradient id="vdGradLoss" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#FB7185" stopOpacity={0.98} />
-                  <stop offset="100%" stopColor="#E11D48" stopOpacity={0.85} />
-                </linearGradient>
-              </defs>
-
               <CartesianGrid
-                strokeDasharray="3 3"
+                strokeDasharray="2 4"
                 vertical={false}
                 stroke={gridColor}
               />
+              {hasStubLoss && stubRow && (
+                <ReferenceArea
+                  x1={stubRow.period}
+                  x2={stubRow.period}
+                  fill={lossColor}
+                  fillOpacity={0.07}
+                  stroke={lossColor}
+                  strokeOpacity={0.22}
+                  strokeDasharray="3 3"
+                />
+              )}
               <XAxis
                 dataKey="period"
                 tick={{
                   fontSize: 12,
                   fill: axisColor,
-                  fontWeight: 600,
+                  fontWeight: 500,
                 }}
                 axisLine={{ stroke: gridColor }}
                 tickLine={false}
@@ -154,27 +161,24 @@ export function FinancialsChart({
               />
               <ReferenceLine
                 y={0}
-                stroke={
-                  theme === "light" ? "#94A3B8" : "rgba(148,163,184,0.48)"
-                }
-                strokeWidth={1.25}
+                stroke={isLight ? "rgba(20,22,27,0.3)" : "rgba(242,240,234,0.28)"}
+                strokeWidth={1}
               />
               <Tooltip
                 cursor={{ fill: cursorFill }}
                 contentStyle={{
-                  backgroundColor: theme === "light" ? "#FFFFFF" : "#090E1A",
-                  borderColor:
-                    theme === "light"
-                      ? "rgba(15,23,42,0.14)"
-                      : "rgba(255,255,255,0.16)",
-                  borderRadius: "12px",
-                  color: theme === "light" ? "#0F172A" : "#F8FAFC",
+                  backgroundColor: isLight ? "#FFFFFF" : "#12141A",
+                  borderColor: isLight
+                    ? "rgba(20,22,27,0.14)"
+                    : "rgba(242,240,234,0.14)",
+                  borderRadius: "6px",
+                  color: isLight ? "#14161B" : "#F2F0EA",
                   fontSize: "12px",
-                  boxShadow: "0 18px 40px -12px rgba(0,0,0,0.5)",
+                  boxShadow: "0 12px 32px -12px rgba(0,0,0,0.4)",
                 }}
-                itemStyle={{ color: theme === "light" ? "#334155" : "#E2E8F0" }}
+                itemStyle={{ color: isLight ? "#434957" : "#9EA3AE" }}
                 labelStyle={{
-                  color: theme === "light" ? "#475569" : "#94A3B8",
+                  color: isLight ? "#14161B" : "#F2F0EA",
                   fontWeight: 600,
                   marginBottom: "4px",
                 }}
@@ -186,45 +190,38 @@ export function FinancialsChart({
               <Bar
                 dataKey="revenue"
                 name="Revenue"
-                fill="url(#vdGradRev)"
-                radius={[5, 5, 0, 0]}
-                maxBarSize={36}
+                fill={revColor}
+                radius={[2, 2, 0, 0]}
+                maxBarSize={32}
                 isAnimationActive={false}
               />
               <Bar
                 dataKey="ebitda"
                 name="EBITDA"
-                radius={[5, 5, 0, 0]}
-                maxBarSize={36}
+                radius={[2, 2, 0, 0]}
+                maxBarSize={32}
                 isAnimationActive={false}
               >
                 {chartData.map((entry, idx) => (
                   <Cell
                     key={`eb-${idx}`}
-                    fill={
-                      entry.ebitda < 0
-                        ? "url(#vdGradLoss)"
-                        : "url(#vdGradEbitda)"
-                    }
+                    fill={entry.ebitda < 0 ? lossColor : ebitdaColor}
                   />
                 ))}
               </Bar>
               <Bar
                 dataKey="pat"
                 name="PAT"
-                radius={[5, 5, 0, 0]}
-                maxBarSize={36}
+                radius={[2, 2, 0, 0]}
+                maxBarSize={32}
                 isAnimationActive={false}
               >
                 {chartData.map((entry, idx) => (
                   <Cell
                     key={`pat-${idx}`}
-                    fill={
-                      entry.pat < 0 ? "url(#vdGradLoss)" : "url(#vdGradPat)"
-                    }
+                    fill={entry.pat < 0 ? lossColor : patColor}
                   />
                 ))}
-                {/* Pinned crimson callout pill for negative loss stub */}
                 <LabelList
                   dataKey="pat"
                   content={(props) => {
@@ -236,40 +233,25 @@ export function FinancialsChart({
                     const h = Number(props.height ?? 0);
                     const cx = x + w / 2;
                     const topY = Math.min(y, y + h);
-                    const pillW = 84;
-                    const pillH = 22;
-                    const pillX = cx - pillW / 2;
-                    const pillY = Math.max(4, topY - 30);
                     return (
                       <g>
                         <line
                           x1={cx}
-                          y1={pillY + pillH}
+                          y1={topY - 22}
                           x2={cx}
                           y2={topY - 2}
-                          stroke="#FB7185"
-                          strokeWidth={1.25}
-                          strokeDasharray="2 2"
-                        />
-                        <rect
-                          x={pillX}
-                          y={pillY}
-                          width={pillW}
-                          height={pillH}
-                          rx={6}
-                          fill={theme === "light" ? "#FFF1F2" : "#4C0519"}
-                          stroke="#F43F5E"
+                          stroke={lossColor}
                           strokeWidth={1}
                         />
                         <text
                           x={cx}
-                          y={pillY + 15}
+                          y={Math.max(14, topY - 28)}
                           textAnchor="middle"
-                          fill={theme === "light" ? "#BE123C" : "#FECDD3"}
+                          fill={lossColor}
                           fontSize={12}
-                          fontWeight={700}
+                          fontWeight={600}
                         >
-                          {`-₹${Math.abs(n).toFixed(2)}`}
+                          {`−₹${Math.abs(n).toFixed(2)} Cr`}
                         </text>
                       </g>
                     );
@@ -279,51 +261,24 @@ export function FinancialsChart({
             </BarChart>
           </ResponsiveContainer>
         ) : (
-          <div className="h-full w-full rounded-xl surface-sub animate-pulse" />
+          <div className="h-full w-full desk-sunk animate-pulse" />
         )}
       </div>
 
-      {/* Operating Cash Flow & Working Capital Days Strip */}
-      <div className="space-y-2.5">
-        {(negOcfCount >= 2 || hasStubLoss) && (
-          <div className="rounded-xl border border-[var(--vd-amber-border)] bg-[var(--vd-amber-soft)] px-3 py-2 text-xs vd-text-2 flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 vd-amber shrink-0" />
-            <span>
-              <strong className="font-semibold vd-amber">Cash-Flow Guard:</strong>{" "}
-              <span className="font-num font-semibold vd-text">
-                {negOcfCount} negative OCF period{negOcfCount === 1 ? "" : "s"}
+      {/* Single-line hairline OCF footer (ZERO boxed mini-cards) */}
+      <div className="border-t desk-border pt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-num">
+        <span className="font-sans ink-muted mr-1">Operating cash flow:</span>
+        {chartData.map((d, idx) => (
+          <React.Fragment key={d.period}>
+            {idx > 0 && <span className="ink-muted">·</span>}
+            <span className="whitespace-nowrap">
+              <span className="ink-2">{d.period.replace(/\s*\(Stub\)/i, "")}</span>{" "}
+              <span className={d.ocf < 0 ? "tone-vermilion font-medium" : "tone-sage font-medium"}>
+                {d.ocf < 0 ? "−" : "+"}₹{Math.abs(d.ocf).toFixed(1)} Cr
               </span>
-              {hasStubLoss && stubRow
-                ? ` · ${stubRow.period} loss stub (${stubRow.pat.toFixed(2)} Cr) blocked from P/E annualization.`
-                : " flagged for WC conversion diligence."}
             </span>
-          </div>
-        )}
-        <div
-          className={`grid gap-2 ${
-            chartData.length <= 3
-              ? "grid-cols-1 sm:grid-cols-3"
-              : "grid-cols-2 sm:grid-cols-4"
-          }`}
-        >
-          {chartData.map((d) => (
-            <div key={d.period} className="rounded-xl surface-sub px-3 py-2">
-              <p className="text-xs font-medium vd-muted truncate">{d.period}</p>
-              <p
-                className={`text-xs font-num font-bold mt-0.5 ${
-                  d.ocf < 0 ? "vd-rose" : "vd-emerald"
-                }`}
-              >
-                OCF {d.ocf < 0 ? "-" : "+"}₹{Math.abs(d.ocf).toFixed(2)} Cr
-              </p>
-              {d.wc_days !== null && (
-                <p className="text-xs font-num vd-dim">
-                  WC {d.wc_days.toLocaleString("en-IN")}d
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
+          </React.Fragment>
+        ))}
       </div>
     </div>
   );

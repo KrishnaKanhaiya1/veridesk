@@ -43,13 +43,12 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
   id: string;
-  group: "Deals" | "Actions" | "Navigate" | "Extracted Slots";
+  group: "Actions" | "Deals" | "Navigate" | "Extracted slots";
   label: string;
   subtitle: string;
-  badge?: string;
+  meta?: string;
   keywords: string;
   Icon: React.ComponentType<{ className?: string }>;
-  tone?: "default" | "emerald" | "rose" | "indigo" | "amber";
   execute: () => void;
 }
 
@@ -73,7 +72,7 @@ const GROUP_ORDER: PaletteItem["group"][] = [
   "Actions",
   "Deals",
   "Navigate",
-  "Extracted Slots",
+  "Extracted slots",
 ];
 
 export function CommandPalette({
@@ -102,38 +101,101 @@ export function CommandPalette({
   }, [open]);
 
   const allItems = useMemo<PaletteItem[]>(() => {
+    const isSme = deal.deal_profile === "SME";
+    const actions: PaletteItem[] = [
+      {
+        id: "act-breach",
+        group: "Actions",
+        label: isSme ? "Simulate SME cap breach" : "Simulate ₹700 Cr breach",
+        subtitle: "Test policy headroom ceiling and trigger blocked gate",
+        keywords: "simulate breach 700 cr limit fail stress test",
+        Icon: Zap,
+        execute: () => onRunAction("simulate_breach"),
+      },
+      {
+        id: "act-inject",
+        group: "Actions",
+        label: "Inject adversarial conflict",
+        subtitle: "Pit an unverified portal value against the RHP listing exchange",
+        keywords: "inject adversarial conflict hard block t5",
+        Icon: ShieldAlert,
+        execute: () => onRunAction("inject_conflict"),
+      },
+      {
+        id: "act-linter",
+        group: "Actions",
+        label: "Test bare-integer linter bypass",
+        subtitle: "Scan 43% / ₹100 Cr / 150x tokens on IC Note & Audit",
+        keywords: "test numericlinter bypass bare integer hallucination attack",
+        Icon: Terminal,
+        execute: () => onRunAction("test_linter"),
+      },
+      {
+        id: "act-verify",
+        group: "Actions",
+        label: "Verify SHA-256 audit chain",
+        subtitle: "Re-hash SQLite ledger from genesis to current head",
+        keywords: "verify sha256 audit chain integrity ledger",
+        Icon: ShieldCheck,
+        execute: () => onRunAction("verify_chain"),
+      },
+      {
+        id: "act-xlsx",
+        group: "Actions",
+        label: "Download IPO_Working.xlsx",
+        subtitle: `${deal.excel_formula_count ?? 0} live formulas across 5 sheets`,
+        meta: ".xlsx",
+        keywords: "download excel xlsx workbook ipo working",
+        Icon: Download,
+        execute: () => onRunAction("download_excel"),
+      },
+      {
+        id: "act-docx",
+        group: "Actions",
+        label: "Download IC_Note.docx",
+        subtitle: "10-section committee memo with source citations",
+        meta: ".docx",
+        keywords: "download word docx ic note memo",
+        Icon: Download,
+        execute: () => onRunAction("download_word"),
+      },
+      {
+        id: "act-tour",
+        group: "Actions",
+        label: "Toggle walkthrough",
+        subtitle: "Show or hide the 5-step checkpoint bar",
+        keywords: "tour walkthrough checkpoints guide",
+        Icon: Compass,
+        execute: () => onRunAction("toggle_tour"),
+      },
+    ];
+
     const deals: PaletteItem[] = [
       {
         id: "deal-tonbo",
         group: "Deals",
-        label: "Tonbo Mainboard",
-        subtitle: "Verified RHP · 43-Row Anchor Book · Q1 FY27 Loss Stub",
-        badge: "MAINBOARD",
+        label: "Tonbo Imaging India Limited",
+        subtitle: "Mainboard · 43-row anchor book · Q1 FY27 loss stub",
         keywords: "tonbo mainboard rhp ofs imaging",
         Icon: Layers,
-        tone: "indigo",
         execute: () => onSelectProfile("tonbo_mainboard"),
       },
       {
         id: "deal-sme",
         group: "Deals",
-        label: "Precision Aero (Synthetic SME)",
-        subtitle: "SEBI SME · 5.0% Market Maker · ₹150 Cr Envelope",
-        badge: "SME",
+        label: "Precision Aero (SME)",
+        subtitle: "Synthetic SME · 5.0% market maker · ₹150 Cr envelope",
         keywords: "precision aero synthetic sme market maker",
         Icon: Layers,
-        tone: "emerald",
         execute: () => onSelectProfile("synthetic_sme"),
       },
       {
         id: "deal-adv",
         group: "Deals",
-        label: "Adversarial HARD_BLOCK",
-        subtitle: "Redacted critical slot + T4/T6 dispute fixture",
-        badge: "BLOCKED",
+        label: "Adversarial fixture",
+        subtitle: "Missing critical slot and open T4/T6 variance",
         keywords: "adversarial hard block conflict redacted dispute",
         Icon: ShieldAlert,
-        tone: "rose",
         execute: () => onSelectProfile("adversarial_hard_block"),
       },
     ];
@@ -142,8 +204,8 @@ export function CommandPalette({
       {
         id: "nav-ingestion",
         group: "Navigate",
-        label: "Ingestion & Firewall Blueprint",
-        subtitle: "Tab 01 · Dropzone, EgressGuard boundary & Document Registry",
+        label: "Ingestion & Firewall",
+        subtitle: "Dual-firewall blueprint, upload dropzone, and document registry",
         keywords: "tab 1 ingestion upload firewall registry egressguard",
         Icon: UploadCloud,
         execute: () => onJumpTab("ingestion"),
@@ -151,8 +213,8 @@ export function CommandPalette({
       {
         id: "nav-facts",
         group: "Navigate",
-        label: "X-Ray Evidence Verifier",
-        subtitle: "Tab 02 · Master-detail slot ledger & folio bounding-box crops",
+        label: "Evidence X-Ray",
+        subtitle: "Extracted slot ledger and archival folio crops",
         keywords: "tab 2 facts cited x-ray crops evidence folio",
         Icon: FileSearch,
         execute: () => onJumpTab("facts"),
@@ -160,17 +222,17 @@ export function CommandPalette({
       {
         id: "nav-sim",
         group: "Navigate",
-        label: "Bid Simulator & Headroom Reactor",
-        subtitle: "Tab 03 · Sliders, 32-segment LED gauge & 25x–200x strip",
-        keywords: "tab 3 analytics bid simulator headroom gauge sliders",
+        label: "Bid simulator & headroom ruler",
+        subtitle: "What-if sliders, calibrated ruler, and sensitivity table",
+        keywords: "tab 3 analytics bid simulator headroom ruler sliders",
         Icon: Sliders,
         execute: () => onJumpTab("analytics", "section-simulator"),
       },
       {
         id: "nav-policy",
         group: "Navigate",
-        label: "Policy Gate & Manual Error Autopsy",
-        subtitle: "Tab 03 · 7 checks, TRAP_01–04 diff board & Folio 141 peers",
+        label: "Policy checks & error autopsy",
+        subtitle: "Expandable policy ledger, drafting traps, and peers",
         keywords: "tab 3 policy gate checks traps autopsy peer table dag",
         Icon: Scale,
         execute: () => onJumpTab("analytics", "section-policy"),
@@ -178,8 +240,8 @@ export function CommandPalette({
       {
         id: "nav-conflicts",
         group: "Navigate",
-        label: "Conflict Queue & Override Theater",
-        subtitle: "Tab 04 · Side-by-side T4 vs T6 triage & gate unlock",
+        label: "Conflicts",
+        subtitle: "Side-by-side variance resolution and override lineage",
         keywords: "tab 4 conflicts override hard block queue",
         Icon: GitCompare,
         execute: () => onJumpTab("conflicts"),
@@ -187,8 +249,8 @@ export function CommandPalette({
       {
         id: "nav-ic",
         group: "Navigate",
-        label: "IC Note Studio & Linter",
-        subtitle: "Tab 05 · 10-section Stripe-docs reader & exports",
+        label: "IC Note & Audit",
+        subtitle: "10-section reader, linter playground, and rubric",
         keywords: "tab 5 deliverables ic note studio docx xlsx linter",
         Icon: Terminal,
         execute: () => onJumpTab("deliverables", "section-ic-studio"),
@@ -196,111 +258,26 @@ export function CommandPalette({
       {
         id: "nav-bench",
         group: "Navigate",
-        label: "Benchmark Scorecard & Official Rubric",
-        subtitle: "Tab 05 · 7 PS #2 weights, 5/5 adversarial & baseline diff",
+        label: "Official rubric & benchmark",
+        subtitle: "7 PS #2 weights, adversarial proofs, and baseline comparison",
         keywords: "tab 5 benchmark scorecard rubric aureka baseline",
         Icon: ShieldCheck,
         execute: () => onJumpTab("deliverables", "section-benchmark"),
       },
     ];
 
-    const isSme = deal.deal_profile === "SME";
-    const actions: PaletteItem[] = [
-      {
-        id: "act-breach",
-        group: "Actions",
-        label: isSme ? "Simulate SME Cap Breach" : "Simulate ₹700 Cr Breach",
-        subtitle: "Stress test exposure cap and flip gate to HARD_BLOCK",
-        badge: "LIVE API",
-        keywords: "simulate breach 700 cr limit fail stress test",
-        Icon: Zap,
-        tone: "rose",
-        execute: () => onRunAction("simulate_breach"),
-      },
-      {
-        id: "act-inject",
-        group: "Actions",
-        label: "Inject Adversarial Conflict",
-        subtitle: "Pit T5 unverified portal against RHP listing exchange",
-        badge: "LIVE API",
-        keywords: "inject adversarial conflict hard block t5",
-        Icon: ShieldAlert,
-        tone: "rose",
-        execute: () => onRunAction("inject_conflict"),
-      },
-      {
-        id: "act-linter",
-        group: "Actions",
-        label: "Test NumericLinter Bypass",
-        subtitle: "Fire bare-integer attack (43% / ₹100 Cr / 150x) on Tab 5",
-        badge: "SECURITY",
-        keywords: "test numericlinter bypass bare integer hallucination attack",
-        Icon: Terminal,
-        tone: "amber",
-        execute: () => onRunAction("test_linter"),
-      },
-      {
-        id: "act-verify",
-        group: "Actions",
-        label: "Verify SHA-256 Audit Chain",
-        subtitle: "Re-hash SQLite WAL ledger from genesis to head",
-        badge: "AUDIT",
-        keywords: "verify sha256 audit chain integrity ledger",
-        Icon: ShieldCheck,
-        tone: "emerald",
-        execute: () => onRunAction("verify_chain"),
-      },
-      {
-        id: "act-xlsx",
-        group: "Actions",
-        label: "Download IPO_Working.xlsx",
-        subtitle: `${deal.excel_formula_count ?? 0} live formulas · 5 institutional tabs`,
-        badge: ".XLSX",
-        keywords: "download excel xlsx workbook ipo working",
-        Icon: Download,
-        tone: "emerald",
-        execute: () => onRunAction("download_excel"),
-      },
-      {
-        id: "act-docx",
-        group: "Actions",
-        label: "Download IC_Note.docx",
-        subtitle: "10-section committee memo with provenance tags",
-        badge: ".DOCX",
-        keywords: "download word docx ic note memo",
-        Icon: Download,
-        tone: "indigo",
-        execute: () => onRunAction("download_word"),
-      },
-      {
-        id: "act-tour",
-        group: "Actions",
-        label: "Toggle 90-Second Judge Tour",
-        subtitle: "Open floating dock for all 5 Section 11 checkpoints",
-        keywords: "tour walkthrough checkpoints guide 90s",
-        Icon: Compass,
-        execute: () => onRunAction("toggle_tour"),
-      },
-    ];
-
     const slotItems: PaletteItem[] = Object.values(deal.slots).map((slot) => ({
       id: `slot-${slot.slot_id}`,
-      group: "Extracted Slots",
+      group: "Extracted slots",
       label: slot.field_name,
       subtitle: `${slot.slot_id} · ${
         slot.decimal_value !== null
           ? `${slot.decimal_value} ${slot.unit}`
           : slot.text_value || slot.state
       }${slot.printed_folio !== null ? ` · Folio ${slot.printed_folio}` : ""}`,
-      badge: slot.source_tier,
+      meta: slot.source_tier,
       keywords: `${slot.slot_id} ${slot.field_name} ${slot.raw_text} ${slot.section} ${slot.source_file} ${slot.state}`,
       Icon: FileSearch,
-      tone:
-        slot.state === "CONFLICT" || slot.state === "NOT_FOUND"
-          ? "rose"
-          : slot.is_critical
-            ? "indigo"
-            : "default",
       execute: () => onInspectSlot(slot.slot_id),
     }));
 
@@ -310,12 +287,11 @@ export function CommandPalette({
   const filtered = useMemo(() => {
     const q = query.trim();
     if (!q) {
-      // Compact curated view before typing: show actions, deals, nav, and top 8 critical slots
       const topSlots = allItems
-        .filter((i) => i.group === "Extracted Slots")
+        .filter((i) => i.group === "Extracted slots")
         .slice(0, 8);
       return [
-        ...allItems.filter((i) => i.group !== "Extracted Slots"),
+        ...allItems.filter((i) => i.group !== "Extracted slots"),
         ...topSlots,
       ];
     }
@@ -329,7 +305,7 @@ export function CommandPalette({
       }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 28)
+      .slice(0, 26)
       .map((x) => x.item);
   }, [allItems, query]);
 
@@ -346,7 +322,6 @@ export function CommandPalette({
     () => grouped.flatMap((g) => g.items),
     [grouped]
   );
-
   const safeIndex = Math.min(activeIndex, Math.max(0, flatOrdered.length - 1));
 
   useEffect(() => {
@@ -380,25 +355,8 @@ export function CommandPalette({
 
   useEffect(() => {
     const el = listRef.current?.querySelector(`[data-palette-idx="${safeIndex}"]`);
-    if (el instanceof HTMLElement) {
-      el.scrollIntoView({ block: "nearest" });
-    }
+    if (el instanceof HTMLElement) el.scrollIntoView({ block: "nearest" });
   }, [safeIndex]);
-
-  const iconTone = (tone?: PaletteItem["tone"]) => {
-    switch (tone) {
-      case "emerald":
-        return "text-emerald-400 bg-emerald-500/12 border-emerald-400/25";
-      case "rose":
-        return "text-rose-400 bg-rose-500/12 border-rose-400/30";
-      case "amber":
-        return "text-amber-400 bg-amber-500/12 border-amber-400/30";
-      case "indigo":
-        return "text-indigo-400 bg-indigo-500/12 border-indigo-400/30";
-      default:
-        return "vd-muted bg-white/[0.04] border-[var(--vd-border)]";
-    }
-  };
 
   let runningIdx = 0;
 
@@ -406,10 +364,10 @@ export function CommandPalette({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-[80] flex items-start justify-center pt-[11vh] px-4"
+          className="fixed inset-0 z-[80] flex items-start justify-center pt-[12vh] px-4"
           role="dialog"
           aria-modal="true"
-          aria-label="VeriDesk Command Palette"
+          aria-label="Command palette"
           data-command-palette="true"
         >
           <motion.div
@@ -418,19 +376,19 @@ export function CommandPalette({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/60 backdrop-blur-xs"
           />
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: -8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: -6 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-[640px] overflow-hidden rounded-2xl border border-[var(--vd-border-strong)] bg-[var(--vd-surface-solid)] shadow-[0_32px_90px_-16px_rgba(0,0,0,0.85)]"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 w-full max-w-[620px] overflow-hidden rounded-lg border desk-border-strong desk-surface"
+            style={{ boxShadow: "var(--vd-shadow-float)" }}
           >
-            {/* Input Row */}
-            <div className="flex items-center gap-3 border-b border-[var(--vd-border)] px-4 py-3.5">
-              <Search className="h-4 w-4 vd-muted shrink-0 stroke-[1.75]" />
+            <div className="flex items-center gap-3 border-b desk-border px-4 py-3.5">
+              <Search className="h-4 w-4 ink-muted shrink-0 stroke-[1.5]" />
               <input
                 ref={inputRef}
                 type="text"
@@ -439,108 +397,89 @@ export function CommandPalette({
                   setQuery(e.target.value);
                   setActiveIndex(0);
                 }}
-                placeholder="Jump to a slot, deal, tab, or run an executive action..."
-                className="flex-1 bg-transparent text-sm vd-text placeholder:text-[var(--vd-dim)] outline-none"
+                placeholder="Search slots, deals, views, or run an action…"
+                className="flex-1 bg-transparent text-sm ink placeholder:text-[var(--vd-ink-muted)] outline-none"
               />
-              <kbd className="rounded-md border border-[var(--vd-border)] surface-sub px-2 py-0.5 font-mono text-xs vd-muted">
-                Esc
-              </kbd>
+              <kbd className="font-mono text-xs ink-muted">Esc</kbd>
             </div>
 
-            {/* Results */}
-            <div ref={listRef} className="max-h-[420px] overflow-y-auto p-2 space-y-2.5">
+            <div
+              ref={listRef}
+              className="max-h-[420px] overflow-y-auto py-2 divide-y divide-[var(--vd-hairline)]"
+            >
               {grouped.length === 0 ? (
-                <div className="py-10 text-center text-xs vd-muted">
-                  No matches for &ldquo;{query}&rdquo;. Try searching for{" "}
-                  <span className="vd-text font-medium">FY26 PAT</span>,{" "}
-                  <span className="vd-text font-medium">700 Cr</span>, or{" "}
-                  <span className="vd-text font-medium">Linter</span>.
+                <div className="py-10 text-center text-xs ink-muted">
+                  No matches for &ldquo;{query}&rdquo;. Try FY26 PAT, 700 Cr, or Linter.
                 </div>
               ) : (
                 grouped.map((section) => (
-                  <div key={section.group}>
-                    <div className="px-2.5 pb-1 text-xs font-medium vd-dim">
+                  <div key={section.group} className="py-1.5">
+                    <div className="px-4 py-1 text-xs font-medium ink-muted">
                       {section.group}
                     </div>
-                    <div className="space-y-0.5">
-                      {section.items.map((item) => {
-                        const myIdx = runningIdx++;
-                        const isSelected = myIdx === safeIndex;
-                        const Icon = item.Icon;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            data-palette-idx={myIdx}
-                            onMouseEnter={() => setActiveIndex(myIdx)}
-                            onClick={() => {
-                              onClose();
-                              item.execute();
-                            }}
+                    {section.items.map((item) => {
+                      const myIdx = runningIdx++;
+                      const isSelected = myIdx === safeIndex;
+                      const Icon = item.Icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-palette-idx={myIdx}
+                          onMouseEnter={() => setActiveIndex(myIdx)}
+                          onClick={() => {
+                            onClose();
+                            item.execute();
+                          }}
+                          className={cn(
+                            "w-full flex items-center gap-3 px-4 py-2 text-left transition-colors duration-100",
+                            isSelected
+                              ? "bg-[var(--vd-surface-hover)]"
+                              : "hover:bg-[var(--vd-surface-hover)]"
+                          )}
+                        >
+                          <Icon
                             className={cn(
-                              "w-full flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors",
-                              isSelected
-                                ? "bg-[var(--vd-accent-soft)] border border-[var(--vd-accent-border)]"
-                                : "border border-transparent hover:bg-[var(--vd-surface-hover)]"
+                              "h-4 w-4 shrink-0 stroke-[1.5]",
+                              isSelected ? "tone-brass" : "ink-muted"
                             )}
-                          >
-                            <span
-                              className={cn(
-                                "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border",
-                                iconTone(item.tone)
-                              )}
-                            >
-                              <Icon className="h-4 w-4 stroke-[1.6]" />
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-semibold vd-text truncate">
-                                  {item.label}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-medium ink truncate">
+                                {item.label}
+                              </span>
+                              {item.meta && (
+                                <span className="font-mono text-xs ink-muted shrink-0">
+                                  {item.meta}
                                 </span>
-                                {item.badge && (
-                                  <span className="rounded px-1.5 py-0.5 font-mono text-[11px] font-medium surface-sub vd-muted shrink-0">
-                                    {item.badge}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs vd-muted truncate">
-                                {item.subtitle}
-                              </p>
-                            </div>
-                            <ArrowRight
-                              className={cn(
-                                "h-3.5 w-3.5 shrink-0 transition-opacity",
-                                isSelected
-                                  ? "vd-accent opacity-100"
-                                  : "opacity-0"
                               )}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
+                            </div>
+                            <p className="text-xs ink-muted truncate">
+                              {item.subtitle}
+                            </p>
+                          </div>
+                          {isSelected && (
+                            <ArrowRight className="h-3.5 w-3.5 shrink-0 tone-brass" />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 ))
               )}
             </div>
 
-            {/* Footer Hints */}
-            <div className="flex items-center justify-between border-t border-[var(--vd-border)] px-4 py-2 text-xs vd-dim">
+            <div className="flex items-center justify-between border-t desk-border px-4 py-2 text-xs ink-muted">
               <div className="flex items-center gap-3">
-                <span className="inline-flex items-center gap-1">
-                  <kbd className="rounded border border-[var(--vd-border)] px-1.5 font-mono text-[11px]">
-                    ↑↓
-                  </kbd>{" "}
-                  Navigate
+                <span>
+                  <kbd className="font-mono">↑↓</kbd> Navigate
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <kbd className="rounded border border-[var(--vd-border)] px-1.5 font-mono text-[11px]">
-                    ↵
-                  </kbd>{" "}
-                  Run
+                <span>
+                  <kbd className="font-mono">Enter</kbd> Run
                 </span>
               </div>
-              <span className="font-mono text-[11px] vd-muted">
+              <span className="font-num">
                 {Object.keys(deal.slots).length} slots indexed
               </span>
             </div>

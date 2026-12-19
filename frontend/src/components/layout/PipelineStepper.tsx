@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ShieldCheck } from "lucide-react";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { DealState, TabKey } from "@/types/veridesk";
 
@@ -9,16 +9,17 @@ interface PipelineStepperProps {
   deal: DealState;
   activeTab: TabKey;
   onJumpTab: (tab: TabKey) => void;
+  onClose: () => void;
 }
 
 /**
- * Slim 34px hairline telemetry strip replacing 7 oversized stacked cards.
- * Communicates all 7 pipeline stages + live EgressGuard shield in one glance.
+ * Compact dropdown pipeline summary drawer anchored beneath the tab underline.
  */
 export function PipelineStepper({
   deal,
   activeTab,
   onJumpTab,
+  onClose,
 }: PipelineStepperProps) {
   const openConflicts = deal.conflicts.filter(
     (c) => c.is_blocking || c.resolution_status === "OPEN"
@@ -35,109 +36,109 @@ export function PipelineStepper({
   const stages: Array<{
     id: number;
     label: string;
-    metric: string;
+    detail: string;
     tab: TabKey;
     status: "done" | "warn" | "blocked";
   }> = [
     {
       id: 1,
-      label: "Ingest",
-      metric: `${deal.document_registry.length}`,
+      label: "Document ingestion",
+      detail: `${deal.document_registry.length} sources hashed`,
       tab: "ingestion",
       status: "done",
     },
     {
       id: 2,
-      label: "Extract",
-      metric: `${totalSlots}`,
+      label: "Slot extraction",
+      detail: `${totalSlots} slots mapped`,
       tab: "facts",
       status: criticalVerified ? "done" : "blocked",
     },
     {
       id: 3,
-      label: "Conflicts",
-      metric: openConflicts > 0 ? `${openConflicts}!` : "0",
+      label: "Conflict triage",
+      detail: openConflicts > 0 ? `${openConflicts} blocking` : "No blockers",
       tab: "conflicts",
       status: openConflicts > 0 ? "blocked" : "done",
     },
     {
       id: 4,
-      label: "DAG",
-      metric: `${totalMetrics}`,
+      label: "Decimal engine",
+      detail: `${totalMetrics} formulas evaluated`,
       tab: "analytics",
       status: "done",
     },
     {
       id: 5,
-      label: "Policy",
-      metric: `${passChecks}/${deal.compliance_checks.length}`,
+      label: "Policy gate",
+      detail: `${passChecks}/${deal.compliance_checks.length} checks pass`,
       tab: "analytics",
       status: deal.hard_block ? "blocked" : "done",
     },
     {
       id: 6,
-      label: "IC Gate",
-      metric: deal.hard_block ? "LOCK" : "10/10",
+      label: "IC recommendation",
+      detail: deal.hard_block ? "Section 10 locked" : "Ready for sign-off",
       tab: "deliverables",
       status: deal.hard_block ? "warn" : "done",
     },
     {
       id: 7,
-      label: "Audit",
-      metric: `${deal.audit_summary.event_count}`,
+      label: "Audit chain",
+      detail: `${deal.audit_summary.event_count} SHA-256 events`,
       tab: "deliverables",
       status: deal.audit_summary.valid ? "done" : "blocked",
     },
   ];
 
   return (
-    <div
-      data-pipeline-strip="true"
-      className="flex h-[34px] items-center justify-between gap-3 border-t border-[var(--vd-border-soft)] px-2 sm:px-3 overflow-x-auto no-scrollbar"
+    <motion.div
+      data-pipeline-drawer="true"
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -6 }}
+      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+      className="absolute right-0 top-[calc(100%+1px)] z-30 w-[340px] rounded-b-md border-x border-b desk-border-strong desk-surface py-1.5"
+      style={{ boxShadow: "var(--vd-shadow-float)" }}
     >
-      <div className="flex items-center gap-1 min-w-max">
-        {stages.map((st, idx) => {
-          const isCurrent = activeTab === st.tab;
-          return (
-            <React.Fragment key={st.id}>
-              <button
-                type="button"
-                onClick={() => onJumpTab(st.tab)}
+      <div className="divide-y divide-[var(--vd-hairline)]">
+        {stages.map((st) => (
+          <button
+            key={st.id}
+            type="button"
+            onClick={() => onJumpTab(st.tab)}
+            className={cn(
+              "w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left text-xs row-hover",
+              activeTab === st.tab && "bg-[var(--vd-surface-hover)]"
+            )}
+          >
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs transition-colors whitespace-nowrap",
-                  isCurrent
-                    ? "bg-[var(--vd-accent-soft)] vd-text font-medium"
-                    : "vd-muted hover:vd-text hover:bg-[var(--vd-surface-hover)]"
+                  "h-1.5 w-1.5 rounded-full shrink-0",
+                  st.status === "done" && "bg-[var(--vd-sage)]",
+                  st.status === "warn" && "bg-[var(--vd-ochre)]",
+                  st.status === "blocked" && "bg-[var(--vd-vermilion)]"
                 )}
-              >
-                <span
-                  className={cn(
-                    "h-1.5 w-1.5 rounded-full shrink-0",
-                    st.status === "done" && "bg-emerald-400",
-                    st.status === "warn" && "bg-amber-400",
-                    st.status === "blocked" && "bg-rose-500 led-breach-pulse"
-                  )}
-                />
-                <span>{st.label}</span>
-                <span className="font-num vd-dim">{st.metric}</span>
-              </button>
-              {idx < stages.length - 1 && (
-                <span
-                  aria-hidden="true"
-                  className="h-2.5 w-px bg-[var(--vd-border)] shrink-0"
-                />
-              )}
-            </React.Fragment>
-          );
-        })}
+              />
+              <span className="ink font-medium truncate">{st.label}</span>
+            </span>
+            <span className="ink-muted font-num whitespace-nowrap shrink-0">
+              {st.detail}
+            </span>
+          </button>
+        ))}
       </div>
-
-      <div className="hidden lg:inline-flex shrink-0 items-center gap-1.5 text-xs font-medium vd-emerald whitespace-nowrap">
-        <ShieldCheck className="h-3.5 w-3.5 stroke-[1.75]" />
-        <span>EgressGuard</span>
-        <span className="vd-dim">·</span>
-        <span className="font-num">0B Egress</span>
+      <div className="border-t desk-border px-4 py-2 flex items-center justify-between text-xs">
+        <span className="tone-sage">EgressGuard: 0 bytes transmitted</span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="ink-muted hover:ink transition-colors"
+        >
+          Close
+        </button>
       </div>
-    </div>
+    </motion.div>
   );
 }

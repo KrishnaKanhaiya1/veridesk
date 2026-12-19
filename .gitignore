@@ -13,3 +13,7 @@ backend/static/crops_private/
 backend/data/
 backend/data/exports/
 docs/ppt_screenshots/
+.agent/
+.agents/
+.claude/
+.impeccable/
