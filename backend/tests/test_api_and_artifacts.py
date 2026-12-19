@@ -364,7 +364,7 @@ def test_excel_libreoffice_parity_and_no_hardcoded_tonbo_in_sme(tmp_path: Path) 
             "gross_offer_shares": D("3000000"),
             "gross_issue_size_cr": D("45"),
             "post_issue_mc_upper_cr": D("165"),
-            "sme_headroom_cr": D("279.40425"),
+            "sme_headroom_cr": D("135.00"),
         },
         cell_map=sme_cell_map,
     )
@@ -378,6 +378,16 @@ def test_excel_libreoffice_parity_and_no_hardcoded_tonbo_in_sme(tmp_path: Path) 
             for val in row:
                 if isinstance(val, str):
                     assert "tonbo" not in val.lower(), f"Hardcoded Tonbo leakage in SME Excel {ws.title}: {val}"
+                    assert "78.83x" not in val, f"Hardcoded 78.83x Tonbo EPS note leaked into SME Excel {ws.title}: {val}"
+                    assert val not in {"Col9", "Col10", "Col11", "Col12"}, f"Placeholder header {val} in SME Excel {ws.title}"
+
+    # Verify zero Col9..Col12 in Tonbo Excel too
+    wb_tonbo = openpyxl.load_workbook(str(tonbo_xlsx), data_only=False)
+    for ws in wb_tonbo.worksheets:
+        for row in ws.iter_rows(values_only=True):
+            for val in row:
+                if isinstance(val, str):
+                    assert val not in {"Col9", "Col10", "Col11", "Col12"}, f"Placeholder header {val} in Tonbo Excel {ws.title}"
 
     sme_docx = generate_ic_note_docx(sme_bundle, tmp_path / "sme.docx")
     sme_txt = _extract_docx_all_text(sme_docx)
@@ -449,8 +459,8 @@ def test_custom_multipart_ingest_and_live_benchmark_endpoint(tmp_path: Path) -> 
         r_bench = client.get("/api/benchmark/run")
         assert r_bench.status_code == 200
         b = r_bench.json()
-        assert "Simulated_Rules_Only_Regex_Baseline" in b["baseline_comparison"]
-        assert "Simulated_Unchecked_LLM_RAG_Baseline" in b["baseline_comparison"]
+        assert "Naive_Regex_Float_Baseline" in b["baseline_comparison"]
+        assert b["numeric_linter_12_attacks"]["blocked"] == 12
         assert b["baseline_comparison"]["VeriDesk_Hybrid_Deterministic_Core"]["unflagged_uncertainty_rate_pct"] == 0.0
 
 

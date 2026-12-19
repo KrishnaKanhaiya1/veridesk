@@ -78,9 +78,36 @@ class PolicyConfig:
 
     @classmethod
     def load(cls, path: Optional[str | Path] = None) -> "PolicyConfig":
+        import os
+
         p = Path(path) if path else DEFAULT_POLICY_PATH
         raw_obj = json.loads(p.read_text(encoding="utf-8"), parse_float=Decimal)
+        cb = raw_obj.setdefault("capital_base", {})
+        if os.environ.get("VERIDESK_BANK_NETWORTH_CR", "").strip():
+            cb["networth_cr"] = os.environ["VERIDESK_BANK_NETWORTH_CR"].strip()
+        if os.environ.get("VERIDESK_BANK_CAPITAL_RESERVES_CR", "").strip():
+            cb["paidup_capital_and_reserves_cr"] = os.environ["VERIDESK_BANK_CAPITAL_RESERVES_CR"].strip()
+        if os.environ.get("VERIDESK_BANK_CAPITAL_FUNDS_CR", "").strip():
+            cb["capital_funds_cr"] = os.environ["VERIDESK_BANK_CAPITAL_FUNDS_CR"].strip()
         return cls(raw_obj)
+
+    @classmethod
+    def from_override_capital(
+        cls,
+        base_config: "PolicyConfig",
+        policy_id: str,
+        paidup_capital_and_reserves_cr: str,
+        networth_cr: str,
+        capital_funds_cr: str,
+    ) -> "PolicyConfig":
+        """Create an isolated PolicyConfig copy with synthetic/custom bank capital base."""
+        cloned = json.loads(json.dumps(base_config.raw, default=str))
+        cloned["policy_id"] = policy_id
+        cloned["config_source"] = "CUSTOM_OR_SYNTHETIC_CAPITAL_BASE"
+        cloned["capital_base"]["paidup_capital_and_reserves_cr"] = str(paidup_capital_and_reserves_cr)
+        cloned["capital_base"]["networth_cr"] = str(networth_cr)
+        cloned["capital_base"]["capital_funds_cr"] = str(capital_funds_cr)
+        return cls(cloned)
 
 
 def _decimal_places(raw_num_str: str) -> int:
@@ -371,7 +398,9 @@ class DecimalDAG:
         fd_rate_pct: Decimal = D("6.75"),
         blocked_days: int = 3,
         expected_listing_gain_pct: Decimal = D("70.71"),
+        issue_route: str = "REG_6_1",
     ) -> Dict[str, Any]:
+        route_norm = "REG_6_2" if str(issue_route).strip().upper() == "REG_6_2" else "REG_6_1"
         metrics: Dict[str, CalculatedMetricRecord] = {}
         cr_scale = D("10000000")
         pct_scale = D("100")
@@ -690,6 +719,11 @@ class DecimalDAG:
             )
         if fy26_pat is not None and fy26_rev is not None and fy26_rev > D("0"):
             pat_m_rev = (fy26_pat / fy26_rev) * pct_scale
+            note8_pct_disp = (
+                f"{round_dp((fy26_pat / fy26_tot_inc) * pct_scale, 2)}%"
+                if (fy26_tot_inc is not None and fy26_tot_inc > D("0"))
+                else "NA"
+            )
             metrics["fy26_pat_margin_rev_pct"] = CalculatedMetricRecord(
                 metric_id="fy26_pat_margin_rev_pct",
                 metric="FY26 PAT Margin (Standard: PAT / Revenue)",
@@ -701,7 +735,10 @@ class DecimalDAG:
                 period="FY26",
                 unit="%",
                 exception_status=ExceptionStatus.DEFINITION_VARIANCE,
-                exception_detail="Standard PAT/Revenue (14.03%) differs from RHP Note 8 PAT/Total Income (13.75%).",
+                exception_detail=(
+                    f"Standard PAT/Revenue ({round_dp(pat_m_rev, 2)}%) differs from RHP Note 8 "
+                    f"PAT/Total Income ({note8_pct_disp})."
+                ),
             )
         if fy26_pat is not None and fy26_tot_inc is not None and fy26_tot_inc > D("0"):
             pat_m_tot = (fy26_pat / fy26_tot_inc) * pct_scale
@@ -882,9 +919,26 @@ class DecimalDAG:
                         unit="%",
                     )
 
+        # Record SEBI ICDR allocation route split (Reg 6(1): 50/15/35 vs Reg 6(2): 75/15/10)
+        qib_split = D("75") if route_norm == "REG_6_2" else D("50")
+        nib_split = D("15")
+        rii_split = D("10") if route_norm == "REG_6_2" else D("35")
+        metrics["sebi_qib_bucket_pct"] = CalculatedMetricRecord(
+            metric_id="sebi_qib_bucket_pct",
+            metric=f"SEBI {route_norm.replace('_', ' ')} QIB Bucket",
+            result_decimal=qib_split,
+            display_value=f"{qib_split}% QIB / {nib_split}% NIB / {rii_split}% RII",
+            formula_expr=f"route == {route_norm}",
+            excel_formula="=IF(ROUTE=\"REG_6_2\",0.75,0.50)",
+            inputs_lineage={},
+            period="AS_OF_OFFER",
+            unit="%",
+        )
+
         return {
             "metrics": metrics,
             "sensitivity_table": sensitivity_table,
+            "issue_route": route_norm,
         }
 
 
@@ -1453,17 +1507,47 @@ class NumericLinter:
     Post-generation deterministic AST/regex gatekeeper.
     Blocks ANY numeric literal in generated prose that cannot be traced back
     to a verified ExtractedFieldRecord, CalculatedMetricRecord, AnchorSummary,
-    ComplianceTestRecord, or structural label (Section 1..10, dates, clauses).
+    ComplianceTestRecord, or an explicit **context-scoped structural citation**
+    (e.g., `Section 10`, `Folio 89`, `p.94`, `FY26`, `Q1`, `Note 8`, `Reg 6(1)`,
+    `Ind AS 37/10`, `T1–T6`, ISO/named dates, and standalone calendar years).
+
+    Bare financial integers (e.g., `43%`, `Rs 100 Cr`, `95 schemes`, `150x P/E`,
+    `30% margin`) are NEVER globally whitelisted.
     """
 
     _NUM_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])([+-]?\d+(?:,\d+)*(?:\.\d+)?)%?")
-    _STRUCTURAL_ALLOW_TOKENS = {
-        "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-        "12", "13", "14", "15", "19", "20", "21", "24", "25", "26", "27",
-        "30", "31", "37", "40", "43", "50", "65", "75", "84", "86", "89", "91", "92", "95", "97",
-        "100", "138", "141", "144", "146", "149", "150", "200",
-        "2013", "2017", "2018", "2022", "2024", "2025", "2026", "2027",
-    }
+    _STRUCTURAL_CONTEXT_PATTERNS: Tuple[re.Pattern[str], ...] = (
+        # ISO / slash / named calendar dates (e.g., 2026-10-14, 12-Oct-2026, July 23, 2026, Oct 2026)
+        re.compile(r"\b\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z?)?\b", re.I),
+        re.compile(r"\b\d{1,2}[-/](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-/]\d{2,4}\b", re.I),
+        re.compile(r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:,\s*\d{4})?\b", re.I),
+        # Citations & structural references (with optional ranges)
+        re.compile(r"\b(?:Section|Sec\.?|Folio|Note|Check|Rule|Clause|Schedule|Part|Table|Annexure|Exhibit|Item|Stage)\s*#?\s*\d+(?:\.\d+)*(?:\s*\(\d+\))?(?:\s*[-–]\s*\d+)?", re.I),
+        re.compile(r"\b(?:PDF\s+)?pp?\.\s*\d+(?:\s*[-–]\s*\d+)?", re.I),
+        re.compile(r"\bReg(?:ulation)?s?\s+\d+(?:\(\d+\))?", re.I),
+        re.compile(r"\bInd\s+AS\s+\d+(?:\s*/\s*\d+)?", re.I),
+        re.compile(r"\bTier\s*T?[1-6]\b|\bT[1-6]\b"),
+        re.compile(r"\bv\d+(?:\.\d+)*\b", re.I),
+        # Fiscal period markers (FY24, FY26, FY24-FY26, Q1 FY27, Q1_FY27)
+        re.compile(r"\bFY\s*[-_]?\s*\d{2,4}(?:\s*[-–]\s*(?:FY\s*)?\d{2,4})?\b", re.I),
+        re.compile(r"\bQ[1-4](?:[\s_-]*FY\s*\d{2,4})?\b", re.I),
+        # Rule/ID tokens containing digits (CHK_01_RATING, LIM_MAINBOARD_15, ADV_01, etc.)
+        re.compile(r"\b(?:CHK|LIM|ADV|ATK|TRAP|DOC|CONF|BLOCKER)[-_][A-Z0-9_]+\b", re.I),
+        re.compile(r"\b\d{1,3}x\s+QIB\b", re.I),
+        re.compile(r"\b\d+\s+(?:PASS|CONDITIONAL|FAIL|MANUAL_REVIEW|checks|allocations|investor\s+rows)\b", re.I),
+        # Standalone 4-digit calendar year NOT preceded by currency and NOT followed by financial units
+        re.compile(r"(?<!₹)(?<!₹\s)(?<!Rs\.\s)(?<!Rs\s)(?<!INR\s)(?<!\$)\b(?:19|20)\d{2}\b(?!\s*(?:Cr|crore|lakhs?|lakh|million|mn|bn|%|x\b|bps|shares|schemes|lots|days|sh\b))", re.I),
+    )
+
+    @classmethod
+    def _mask_structural_citations(cls, text: str) -> str:
+        """Replace structural/citation spans with equal-length spaces to preserve exact character offsets."""
+        buf = list(text)
+        for pat in cls._STRUCTURAL_CONTEXT_PATTERNS:
+            for m in pat.finditer(text):
+                for i in range(m.start(), m.end()):
+                    buf[i] = " "
+        return "".join(buf)
 
     @classmethod
     def build_allowed_number_set(
@@ -1474,7 +1558,7 @@ class NumericLinter:
         anchor: Optional[AnchorSummary] = None,
         sensitivity_table: Optional[List[Dict[str, Any]]] = None,
     ) -> Set[str]:
-        allowed: Set[str] = set(cls._STRUCTURAL_ALLOW_TOKENS)
+        allowed: Set[str] = set()
 
         def _add_dec(val: Optional[Decimal]) -> None:
             if val is None:
@@ -1501,12 +1585,8 @@ class NumericLinter:
         for s in slots.values():
             if s.state == SlotState.VALUE:
                 _add_dec(s.decimal_value)
-            if s.printed_folio is not None:
-                allowed.add(str(s.printed_folio))
-            if s.pdf_page is not None:
-                allowed.add(str(s.pdf_page))
             if s.text_value:
-                for tok in cls._NUM_TOKEN_RE.findall(s.text_value):
+                for tok in cls._NUM_TOKEN_RE.findall(cls._mask_structural_citations(s.text_value)):
                     allowed.add(tok.replace(",", ""))
 
         for m in metrics.values():
@@ -1516,21 +1596,18 @@ class NumericLinter:
             _add_dec(c.actual_decimal)
             _add_dec(c.utilization_pct)
             _add_dec(c.headroom)
-            for tok in cls._NUM_TOKEN_RE.findall(c.threshold):
+            for tok in cls._NUM_TOKEN_RE.findall(cls._mask_structural_citations(c.threshold)):
                 allowed.add(tok.replace(",", ""))
+            # Also permit exact check summary count integers only when added by caller
 
         if anchor is not None:
+            # Exclude bare row/house/scheme counts from global %/x/Cr pool; count contexts are masked above
             for val in (
-                D(anchor.total_rows),
                 anchor.total_shares,
                 anchor.total_amount_cr,
                 anchor.allocation_price,
-                D(anchor.mf_count),
-                D(anchor.mf_scheme_count),
                 anchor.mf_shares,
                 anchor.mf_pct,
-                D(anchor.insurer_count),
-                D(anchor.insurer_scheme_count),
                 anchor.insurer_shares,
                 anchor.insurer_pct,
                 anchor.domestic_institutional_pct,
@@ -1541,7 +1618,9 @@ class NumericLinter:
 
         if sensitivity_table:
             for row in sensitivity_table:
-                for v in row.values():
+                for rk, v in row.items():
+                    if rk == "oversubscription_x":
+                        continue
                     if isinstance(v, Decimal):
                         _add_dec(v)
 
@@ -1554,10 +1633,11 @@ class NumericLinter:
 
     @classmethod
     def lint_with_offsets(cls, text: str, allowed_numbers: Set[str]) -> Dict[str, Any]:
-        """Run NumericLinter and return exact character offsets for inline UI highlighting."""
+        """Run context-scoped NumericLinter and return exact character offsets for inline UI highlighting."""
+        masked = cls._mask_structural_citations(text)
         violations: List[str] = []
         offending_tokens: List[Dict[str, Any]] = []
-        for m in cls._NUM_TOKEN_RE.finditer(text):
+        for m in cls._NUM_TOKEN_RE.finditer(masked):
             raw_tok = m.group(1)
             norm = raw_tok.replace(",", "").lstrip("+")
             if not norm:
@@ -1625,6 +1705,16 @@ class ICNoteGenerator:
         db: Optional[VeriDeskDB] = None,
     ) -> List[ICNoteSection]:
         allowed = NumericLinter.build_allowed_number_set(slots, metrics, checks, anchor, sensitivity_table)
+        allowed.add(str(len(checks)))
+        if anchor is not None:
+            for _ac in (anchor.total_rows, anchor.mf_count, anchor.mf_scheme_count, anchor.insurer_count, anchor.insurer_scheme_count):
+                allowed.add(str(_ac))
+        for c_id_val in (
+            sum(1 for c in checks if c.status == ComplianceStatus.PASS),
+            sum(1 for c in checks if c.status == ComplianceStatus.CONDITIONAL),
+            sum(1 for c in checks if c.status in {ComplianceStatus.FAIL, ComplianceStatus.MANUAL_REVIEW}),
+        ):
+            allowed.add(str(c_id_val))
 
         def _slot_val(sid: str) -> str:
             rec = slots.get(sid)
@@ -1694,9 +1784,10 @@ class ICNoteGenerator:
                 f"[EXTRACTED FACT] FY24–FY26 Revenue (₹ Cr): {_slot_val('fy24_revenue_cr')}, {_slot_val('fy25_revenue_cr')}, {_slot_val('fy26_revenue_cr')}; PAT (₹ Cr): {_slot_val('fy24_pat_cr')}, {_slot_val('fy25_pat_cr')}, {_slot_val('fy26_pat_cr')}; "
                 f"FY26 EBITDA ₹{_slot_val('fy26_ebitda_cr')} Cr (Margin {_m_disp('fy26_ebitda_margin_pct')}); Net Worth ₹{_slot_val('fy26_networth_cr')} Cr; OCF FY25 ₹{_slot_val('fy25_ocf_cr')} Cr, FY26 ₹{_slot_val('fy26_ocf_cr')} Cr. "
                 + (
-                    f"[STUB GUARD] Q1 FY27 stub PAT ₹{_slot_val('q1_fy27_pat_cr')} Cr; WC Days {_slot_val('q1_fy27_wc_days')} vs {_slot_val('fy26_wc_days')} FY26; Q1 P/E = {_m_disp('q1_fy27_stub_pe')}."
+                    f"[AI NARRATIVE] Earnings remained positive across audited fiscal years FY24–FY26, yet cash conversion diverged sharply as Working Capital Days stretched from {_slot_val('fy24_wc_days')} to {_slot_val('fy26_wc_days')} (and {_slot_val('q1_fy27_wc_days')} in Q1 FY27 stub), requiring receivable-collection discipline before long-duration allocation. "
+                    f"[STUB GUARD] Q1 FY27 stub PAT ₹{_slot_val('q1_fy27_pat_cr')} Cr blocks stub P/E ({_m_disp('q1_fy27_stub_pe')})."
                     if "q1_fy27_pat_cr" in slots
-                    else "[STUB GUARD] Annual audited periods FY24–FY26 aligned."
+                    else f"[AI NARRATIVE] Audited annual periods FY24–FY26 show consistent operating cash generation (FY26 OCF ₹{_slot_val('fy26_ocf_cr')} Cr) with disciplined working capital stability."
                 ),
                 [f"RHP Summary Financials ({rev_src_tag})"],
             ),
@@ -1709,7 +1800,8 @@ class ICNoteGenerator:
                 [f"RHP Contingent Liabilities ({_slot_page('contingent_bg_cr')})"],
             ),
             7: (
-                f"[SYSTEM CALCULATION] FY26 Post-Issue EPS {eps_disp}; Upper P/E {upe_disp}; Lower P/E {lpe_disp}; Enterprise Value {ev_disp}; EV/EBITDA {ev_eb_disp}; OFS-Safe P/B {pb_disp} [T1/T2].",
+                f"[SYSTEM CALCULATION] FY26 Post-Issue EPS {eps_disp}; Upper P/E {upe_disp}; Lower P/E {lpe_disp}; Enterprise Value {ev_disp}; EV/EBITDA {ev_eb_disp}; OFS-Safe P/B {pb_disp} [T1/T2]. "
+                f"[AI NARRATIVE] Valuation relies strictly on unrounded FY26 post-issue diluted EPS ({eps_disp}) and excludes OFS proceeds from book value so net-worth multiples remain undistorted.",
                 [f"RHP Summary Financials ({rev_src_tag})"],
             ),
             8: (

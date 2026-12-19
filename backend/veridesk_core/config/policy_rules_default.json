@@ -1,5 +1,7 @@
 {
   "policy_id": "AU_BANK_EQUITY_IPO_POLICY_V2026",
+  "config_source": "DEFAULT_CASE_PACK_DEMO_CONFIG",
+  "config_note": "Public case-pack demo thresholds. Override in production via VERIDESK_BANK_NETWORTH_CR, VERIDESK_BANK_CAPITAL_RESERVES_CR, VERIDESK_BANK_CAPITAL_FUNDS_CR, and VERIDESK_BOOKED_CME_CR env vars.",
   "capital_base": {
     "paidup_capital_and_reserves_cr": "19973",
     "networth_cr": "19626.95",

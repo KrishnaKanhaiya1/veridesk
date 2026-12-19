@@ -372,6 +372,9 @@ def generate_ic_note_docx(
 
     base_allowed = NumericLinter.build_allowed_number_set(slots, metrics, checks, anchor, sensitivity_table)
     allowed = _extend_allowed_for_doc(base_allowed, deal_bundle)
+    if anchor is not None:
+        for _ac in (anchor.total_rows, anchor.mf_count, anchor.mf_scheme_count, anchor.insurer_count, anchor.insurer_scheme_count):
+            allowed.add(str(_ac))
 
     issuer = _slot_disp(slots, "issuer_name")
     symbol = _slot_disp(slots, "symbol") if "symbol" in slots else deal_id
@@ -379,7 +382,7 @@ def generate_ic_note_docx(
     sector = _slot_disp(slots, "sector") if "sector" in slots else "Public Equity Issuance"
     issue_period = _slot_disp(slots, "issue_period") if "issue_period" in slots else "Per RHP"
     bid_params = deal_bundle.get("bid_params", {})
-    proposed_bid = str(bid_params.get("proposed_bid_cr", "595.00"))
+    proposed_bid = str(bid_params.get("proposed_bid_cr", "0.00"))
 
     doc = Document()
     for sec in doc.sections:
@@ -547,9 +550,16 @@ def generate_ic_note_docx(
         + (f"Stub Guard: Q1 FY27 PAT ₹{_slot_disp(slots, 'q1_fy27_pat_cr')} Cr and WC Days {_slot_disp(slots, 'q1_fy27_wc_days')} block stub P/E ({_metric_disp(metrics, 'q1_fy27_stub_pe')})." if has_stub else "Annual FY24–FY26 periods audited without stub distortion.")
     )
     neg_streak = _metric_disp(metrics, "negative_ocf_streak") if "negative_ocf_streak" in metrics else "no negative OCF streak detected"
+    ai_4_synth = (
+        f"Earnings remained positive across FY24–FY26, while operating cash conversion weakened alongside Working Capital Days stretching from {_slot_disp(slots, 'fy24_wc_days')} to {_slot_disp(slots, 'fy26_wc_days')} (and {_slot_disp(slots, 'q1_fy27_wc_days')} in Q1 FY27 stub); receivable realization warrants tight post-listing tracking. "
+        if has_stub
+        else f"Audited financials show consistent operating cash generation (FY26 OCF ₹{_slot_disp(slots, 'fy26_ocf_cr')} Cr) without stub-period distortion. "
+    )
     ai_4 = _compose_and_lint(
         4, MANDATORY_SECTION_TITLES[3],
-        f"Restated PAT moved from ₹{_slot_disp(slots, 'fy24_pat_cr')} Cr (FY24) to ₹{_slot_disp(slots, 'fy25_pat_cr')} Cr (FY25) and ₹{_slot_disp(slots, 'fy26_pat_cr')} Cr (FY26), with FY26 Net Worth at ₹{_slot_disp(slots, 'fy26_networth_cr')} Cr and Debt-to-Equity at {_metric_disp(metrics, 'debt_to_equity_fy26')}. Operating Cash Flow streak status: {neg_streak}."
+        f"Restated PAT moved from ₹{_slot_disp(slots, 'fy24_pat_cr')} Cr (FY24) to ₹{_slot_disp(slots, 'fy25_pat_cr')} Cr (FY25) and ₹{_slot_disp(slots, 'fy26_pat_cr')} Cr (FY26), with FY26 Net Worth at ₹{_slot_disp(slots, 'fy26_networth_cr')} Cr and Debt-to-Equity at {_metric_disp(metrics, 'debt_to_equity_fy26')}. "
+        + ai_4_synth
+        + f"Operating Cash Flow streak status: {neg_streak}."
     )
     _add_tagged_block(doc, "AI", "AI NARRATIVE | Linter PASS", ai_4)
 
@@ -563,7 +573,7 @@ def generate_ic_note_docx(
     )
     ai_5 = _compose_and_lint(
         5, MANDATORY_SECTION_TITLES[4],
-        f"Key financial strengths include three consecutive profitable fiscal years (FY24 PAT ₹{_slot_disp(slots, 'fy24_pat_cr')} Cr, FY25 PAT ₹{_slot_disp(slots, 'fy25_pat_cr')} Cr, FY26 PAT ₹{_slot_disp(slots, 'fy26_pat_cr')} Cr) and conservative FY26 leverage of {_metric_disp(metrics, 'debt_to_equity_fy26')}."
+        f"Key financial strengths include consistent audited profitability across FY24–FY26 (PAT ₹{_slot_disp(slots, 'fy24_pat_cr')} Cr, ₹{_slot_disp(slots, 'fy25_pat_cr')} Cr, and ₹{_slot_disp(slots, 'fy26_pat_cr')} Cr) and conservative FY26 leverage of {_metric_disp(metrics, 'debt_to_equity_fy26')}."
     )
     _add_tagged_block(doc, "AI", "AI NARRATIVE | Linter PASS", ai_5)
 
@@ -649,7 +659,7 @@ def generate_ic_note_docx(
 
     ai_7 = _compose_and_lint(
         7, MANDATORY_SECTION_TITLES[6],
-        f"At the upper band of ₹{_slot_disp(slots, 'upper_price_band')}, {issuer} trades at {_metric_disp(metrics, 'upper_pe_fy26')} FY26 P/E, {_metric_disp(metrics, 'ev_ebitda_fy26')} EV/EBITDA, and {_metric_disp(metrics, 'ofs_safe_pb_fy26')} OFS-safe P/B. Any T5 GMP indicator carries a strict non-reliance caveat and is excluded from policy suitability."
+        f"At the upper band of ₹{_slot_disp(slots, 'upper_price_band')}, {issuer} trades at {_metric_disp(metrics, 'upper_pe_fy26')} FY26 P/E (unrounded EPS {_metric_disp(metrics, 'fy26_post_issue_eps')}), {_metric_disp(metrics, 'ev_ebitda_fy26')} EV/EBITDA, and {_metric_disp(metrics, 'ofs_safe_pb_fy26')} OFS-safe P/B. Excludes OFS proceeds from book value so multiples remain strictly comparable to audited Net Worth. Any T5 GMP indicator carries a strict non-reliance caveat and is excluded from policy suitability."
     )
     _add_tagged_block(doc, "AI", "AI NARRATIVE | Linter PASS", ai_7)
 

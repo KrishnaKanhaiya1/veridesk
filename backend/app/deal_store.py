@@ -25,6 +25,7 @@ from backend.app.evidence_cropper import (
     ensure_tonbo_real_private_crops,
     render_custom_deal_crops,
 )
+from backend.app.generators.excel_builder import estimate_formula_count
 from backend.veridesk_core.db import ModelAndAPIRegistry, VeriDeskDB, compute_sha256_file
 from backend.veridesk_core.engine import (
     ConflictEngine,
@@ -35,6 +36,7 @@ from backend.veridesk_core.engine import (
     PolicyEngine,
     apply_reviewer_override,
 )
+from backend.veridesk_core.llm_extractor import extract_public_rhp_fields_via_llm
 from backend.veridesk_core.parsers import (
     RHPTocRouter,
     audit_expected_output_traps,
@@ -74,8 +76,64 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ARCHIVE_ROOT = REPO_ROOT / "data_private" / "usecase 2_IPO Working Note"
 RUNTIME_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SNAPSHOT_CACHE_PATH = CROPS_PRIVATE_DIR / "tonbo_snapshot.json"
+TONBO_ANCHOR_PUBLIC_PATH = Path(__file__).resolve().parent.parent / "veridesk_core" / "config" / "fixtures" / "tonbo_anchor_public.json"
 
 VALID_ROLES = {"IC_APPROVER", "ANALYST", "AUDITOR"}
+
+
+def load_tonbo_public_anchor() -> Optional[AnchorSummary]:
+    """Load the 43-row PUBLIC Anchor Intimation Letter fixture (zero confidential bank data)."""
+    if not TONBO_ANCHOR_PUBLIC_PATH.exists():
+        return None
+    raw = json.loads(TONBO_ANCHOR_PUBLIC_PATH.read_text(encoding="utf-8"))
+    return AnchorSummary.model_validate(raw)
+
+
+def _tonbo_public_manual_traps() -> List[ManualRiskFinding]:
+    """Public structural audit traps comparing RHP facts against common analyst spreadsheet/DOCX errors."""
+    return [
+        ManualRiskFinding(
+            finding_id="TRAP_01_PEER_RONW_COPYPASTE",
+            title="Peer RoNW Copy-Pasted from Basic EPS",
+            severity="CRITICAL",
+            expected_value="Data Patterns 17.00%, others NA (RHP Folio 141)",
+            manual_error_value=(
+                "Paras Defence and Space Technologies Limited: RoNW=10.93%==EPS(10.93); "
+                "Data Patterns (India) Limited: RoNW=48.47%==EPS(48.47); "
+                "Astra Microwave Products Limited: RoNW=20.32%==EPS(20.32); "
+                "Zen Technologies Limited: RoNW=21.52%==EPS(21.52); "
+                "Bharat Electronics Limited: RoNW=8.29%==EPS(8.29)"
+            ),
+            detail="Expected DOCX Peer table copied Basic EPS into RoNW(%) column for all 5 peers.",
+        ),
+        ManualRiskFinding(
+            finding_id="TRAP_02_BOARD_DESIGNATION_SWAP",
+            title="Board of Directors Designation Swap",
+            severity="HIGH",
+            expected_value="Sonal Shrivastava = Chairperson & Independent Director; Cecilia D'Souza = Executive Director & CCO",
+            manual_error_value=(
+                "Sonal Shrivastava: 'Whole-Time Director' (RHP: Chairperson and Independent Director) | "
+                "Cecilia D’Souza: 'Independent Director' (RHP: Executive Director and Chief Commercial Officer)"
+            ),
+            detail="Human DOCX Board table inverted Independent vs Executive Director designations vs RHP bios.",
+        ),
+        ManualRiskFinding(
+            finding_id="TRAP_03_PE_PROSE_DRIFT",
+            title="Upper P/E Prose Drift (78.83x vs 78.81x)",
+            severity="MEDIUM",
+            expected_value="78.81x (unrounded EPS)",
+            manual_error_value="78.83x in Executive Summary prose",
+            detail="Executive summary divided ₹700 by rounded ₹8.88 EPS (78.83x) instead of unrounded ₹8.8824 (78.81x).",
+        ),
+        ManualRiskFinding(
+            finding_id="TRAP_04_XLSX_REF_AND_OFS_PB",
+            title="Excel #REF! & OFS-in-Networth P/B Distortion",
+            severity="CRITICAL",
+            expected_value="OFS-safe P/B = 7.25x (4009.747 / 553.159); 0 #REF! formulas",
+            manual_error_value="M60='=I60-#REF!', G22='=B5', total_#REF!=2",
+            detail="Expected Excel adds 100% OFS proceeds (=B5) into Networth inflating denominator, plus contains #REF! broken formulas.",
+        ),
+    ]
 
 
 def is_private_archive_available(archive_root: Path = DEFAULT_ARCHIVE_ROOT) -> bool:
@@ -125,6 +183,9 @@ class DealSession:
     redacted_clauses_unlocked: bool = True
     rating_license_cleared: bool = False
     policy_attested: bool = True
+    issue_route: str = "REG_6_1"
+    real_pdf_parsed: bool = False
+    excel_formula_count: int = 0
     model_registry: List[Any] = field(default_factory=list)
 
 
@@ -224,11 +285,11 @@ def _build_tonbo_public_cloud_template() -> Dict[str, Any]:
     attach_crop_uris_to_tonbo_slots(slots)
 
     peers = [
-        {"company": "Paras Defence and Space Technologies Limited", "pe": D("93.83"), "eps_basic": D("10.93"), "eps_diluted": D("10.93"), "ronw_pct": None, "ronw_state": "NOT_APPLICABLE", "nav": D("121.02"), "printed_folio": 141, "pdf_page": 146},
-        {"company": "Data Patterns (India) Limited", "pe": D("87.00"), "eps_basic": D("48.47"), "eps_diluted": D("48.47"), "ronw_pct": D("17.00"), "ronw_state": "VALUE", "nav": D("314.95"), "printed_folio": 141, "pdf_page": 146},
-        {"company": "Astra Microwave Products Limited", "pe": D("54.17"), "eps_basic": D("20.32"), "eps_diluted": D("20.32"), "ronw_pct": None, "ronw_state": "NOT_APPLICABLE", "nav": D("144.89"), "printed_folio": 141, "pdf_page": 146},
-        {"company": "Zen Technologies Limited", "pe": D("60.49"), "eps_basic": D("21.52"), "eps_diluted": D("21.48"), "ronw_pct": None, "ronw_state": "NOT_APPLICABLE", "nav": D("197.70"), "printed_folio": 141, "pdf_page": 146},
-        {"company": "Bharat Electronics Limited", "pe": D("49.28"), "eps_basic": D("8.29"), "eps_diluted": D("8.29"), "ronw_pct": None, "ronw_state": "NOT_APPLICABLE", "nav": D("32.27"), "printed_folio": 141, "pdf_page": 146},
+        {"company": "Paras Defence and Space Technologies Limited", "pe": D("117.74"), "eps_basic": D("10.93"), "eps_diluted": D("10.93"), "ronw_pct": None, "ronw_state": "NOT_APPLICABLE", "nav": D("90.02"), "printed_folio": 141, "pdf_page": 146},
+        {"company": "Data Patterns (India) Limited", "pe": D("87.29"), "eps_basic": D("48.47"), "eps_diluted": D("48.47"), "ronw_pct": D("17.00"), "ronw_state": "VALUE", "nav": D("310.08"), "printed_folio": 141, "pdf_page": 146},
+        {"company": "Astra Microwave Products Limited", "pe": D("83.92"), "eps_basic": D("20.32"), "eps_diluted": D("20.27"), "ronw_pct": None, "ronw_state": "NOT_APPLICABLE", "nav": D("138.46"), "printed_folio": 141, "pdf_page": 146},
+        {"company": "Zen Technologies Limited", "pe": D("73.44"), "eps_basic": D("21.52"), "eps_diluted": D("21.52"), "ronw_pct": None, "ronw_state": "NOT_APPLICABLE", "nav": D("209.22"), "printed_folio": 141, "pdf_page": 146},
+        {"company": "Bharat Electronics Limited", "pe": D("45.70"), "eps_basic": D("8.29"), "eps_diluted": D("8.29"), "ronw_pct": None, "ronw_state": "NOT_APPLICABLE", "nav": D("32.82"), "printed_folio": 141, "pdf_page": 146},
     ]
     board = {
         "Sonal Shrivastava": "Chairperson and Independent Director",
@@ -236,21 +297,24 @@ def _build_tonbo_public_cloud_template() -> Dict[str, Any]:
         "Arvind Kondangi Lakshmikumar": "Managing Director and Chief Executive Officer",
         "Ankit Kumar": "Executive Director and Chief Business and Revenue Officer",
     }
+    anchor_pub = load_tonbo_public_anchor()
     docs = [
         DocumentRegistryRecord(doc_id="DOC_RHP_TONBO", file_name=fname, doc_type="RHP", source_tier=SourceTier.T1, version_or_date="2026-10-10", source_owner="Issuer/BRLM", confidentiality=Confidentiality.PUBLIC, sha256_checksum="public_cloud_fallback_" + "a" * 42, page_count=554, toc_page_offset=5),
         DocumentRegistryRecord(doc_id="DOC_NSE_POSTANCHOR", file_name=nse_name, doc_type="NSE_POSTANCHOR", source_tier=SourceTier.T2, version_or_date="2026-10-14", source_owner="NSE India", confidentiality=Confidentiality.PUBLIC, sha256_checksum="public_cloud_fallback_" + "b" * 42, page_count=2),
         DocumentRegistryRecord(doc_id="DOC_RATING_CRISIL", file_name=rat_name, doc_type="RATING_RATIONALE", source_tier=SourceTier.T2, version_or_date="2026-08-14", source_owner="Crisil Ratings", confidentiality=Confidentiality.PUBLIC, sha256_checksum="public_cloud_fallback_" + "c" * 42, page_count=6),
+        DocumentRegistryRecord(doc_id="DOC_ANCHOR_TONBO", file_name="Anchor Intimation Letter.pdf", doc_type="ANCHOR_LETTER", source_tier=SourceTier.T3, version_or_date="2026-10-14", source_owner="BRLM/Issuer (PUBLIC)", confidentiality=Confidentiality.PUBLIC, sha256_checksum="public_cloud_fallback_" + "d" * 42, page_count=7),
     ]
     return {
         "slots": slots,
         "docs": docs,
         "peers": peers,
         "board_designations": board,
-        "anchor": None,
-        "cme": {"file_name": "Default Policy Exposure Config (T4)", "as_of_date": "2026-09-30", "booked_cme_cr": D("902.71")},
+        "anchor": anchor_pub,
+        "cme": {"file_name": "Default Policy Exposure Config (T4)", "as_of_date": "2026-09-30", "booked_cme_cr": D(os.environ.get("VERIDESK_BOOKED_CME_CR", "902.71"))},
         "policy_meta": {"sha256": "TONBO_POLICY_ATTESTED_SHA256", "page_count": 13, "is_scanned": True},
-        "manual_traps": [],
+        "manual_traps": _tonbo_public_manual_traps(),
         "toc_page_offset": 5,
+        "real_pdf_parsed": False,
     }
 
 
@@ -273,6 +337,7 @@ def _recompute_session(session: DealSession, actor: str, action: AuditAction, re
         fd_rate_pct=fd,
         blocked_days=days,
         expected_listing_gain_pct=gain_pct,
+        issue_route=session.issue_route,
     )
     t_dag1 = time.perf_counter()
 
@@ -373,6 +438,29 @@ class DealStore:
             self._tonbo_template = self._load_or_build_tonbo_template()
             self._sme_template = self._load_sme_template()
             self._warmed = True
+            # Precompute exact live Excel formula counts once so preset API calls stay <50ms
+            try:
+                for prof_name, tpl_ref, key_name in (
+                    ("tonbo_mainboard", self._tonbo_template, "excel_formula_count_tonbo_mainboard"),
+                    ("adversarial_hard_block", self._tonbo_template, "excel_formula_count_adversarial_hard_block"),
+                    ("synthetic_sme", self._sme_template, "excel_formula_count"),
+                ):
+                    if tpl_ref is not None and key_name not in tpl_ref:
+                        tmp_sess = self.create_demo_deal(prof_name)
+                        tpl_ref[key_name] = tmp_sess.excel_formula_count
+                        # Remove disposable warmup session & sqlite file from disk
+                        self._sessions.pop(tmp_sess.deal_id, None)
+                        tmp_db_path = RUNTIME_DATA_DIR / "deals" / f"{tmp_sess.deal_id}.db"
+                        try:
+                            tmp_sess.db.close()
+                        except Exception:
+                            pass
+                        for suf in ("", "-wal", "-shm"):
+                            p_rm = Path(str(tmp_db_path) + suf)
+                            if p_rm.exists():
+                                p_rm.unlink(missing_ok=True)
+            except Exception:
+                pass
 
     def _load_or_build_tonbo_template(self) -> Dict[str, Any]:
         if not is_private_archive_available(DEFAULT_ARCHIVE_ROOT):
@@ -624,11 +712,21 @@ class DealStore:
                     reason="Loaded Synthetic SME IPO generalization profile from cached fixture.",
                 )
             exp = tpl["exp"]
+            bpb = tpl["fixture_data"].get("bank_policy_base")
+            sme_config = self.config
+            if isinstance(bpb, dict):
+                sme_config = PolicyConfig.from_override_capital(
+                    base_config=self.config,
+                    policy_id=str(bpb.get("policy_id", "SYNTHETIC_DEMO_SME_POLICY_V2026")),
+                    paidup_capital_and_reserves_cr=str(bpb["paidup_capital_and_reserves_cr"]),
+                    networth_cr=str(bpb["networth_cr"]),
+                    capital_funds_cr=str(bpb["capital_funds_cr"]),
+                )
             session = DealSession(
                 deal_id=deal_id,
                 deal_profile=DealProfile.SME.value,
                 db=db,
-                config=self.config,
+                config=sme_config,
                 docs=docs,
                 base_slots=base_slots,
                 slots=slots,
@@ -666,6 +764,9 @@ class DealStore:
                 model_registry=registry.list_all(),
             )
             _recompute_session(session, actor="PipelineRunner", action=AuditAction.POLICY_GATE, reason="Evaluated Synthetic SME profile.")
+            if "excel_formula_count" not in tpl:
+                tpl["excel_formula_count"] = estimate_formula_count(session_to_generator_bundle(session))
+            session.excel_formula_count = int(tpl["excel_formula_count"])
             session.stage_timings_ms["total_ms"] = round((time.perf_counter() - t_start) * 1000, 2)
             with self._lock:
                 self._sessions[deal_id] = session
@@ -694,10 +795,10 @@ class DealStore:
 
         c_cme = ConflictEngine.triage_disagreement(
             slot_id="cme_exposure_cr",
-            src_a=tpl["cme"]["file_name"], tier_a=SourceTier.T4, val_a="902.71",
-            src_b="DCM Tentative IPO Pipeline", tier_b=SourceTier.T4, val_b="2345.66",
+            src_a=f"{tpl['cme']['file_name']} · Booked CME Extract", tier_a=SourceTier.T4, val_a=str(tpl["cme"]["booked_cme_cr"]),
+            src_b="Tentative DCM Pipeline Working", tier_b=SourceTier.T6, val_b="2345.66",
             num_a=tpl["cme"]["booked_cme_cr"], num_b=D("2345.66"),
-            definition_note="Sep-2026 Booked CME (₹902.71 Cr / 4.41% NW) vs DCM Tentative Pipeline (₹2,345.66 Cr = ₹16.82 Cr equity + ₹2,328.84 Cr active Mainboard IPOs).",
+            definition_note="Booked CME Extract (T4: ₹902.71 Cr / 4.41% NW) vs Tentative DCM Pipeline Working (T6: ₹2,345.66 Cr = ₹16.82 Cr equity + ₹2,328.84 Cr active Mainboard IPOs).",
         )
         if c_cme:
             conflicts.append(c_cme)
@@ -796,9 +897,15 @@ class DealStore:
             },
             rating_license_cleared=False,
             policy_attested=True,
+            issue_route="REG_6_1",
+            real_pdf_parsed=bool(tpl.get("real_pdf_parsed", is_private_archive_available(DEFAULT_ARCHIVE_ROOT))),
             model_registry=registry.list_all(),
         )
         _recompute_session(session, actor="PipelineRunner", action=AuditAction.POLICY_GATE, reason=f"Computed DAG, Policy Gate & 10-section IC Note for {prof}.")
+        cache_key = f"excel_formula_count_{prof}"
+        if cache_key not in tpl:
+            tpl[cache_key] = estimate_formula_count(session_to_generator_bundle(session))
+        session.excel_formula_count = int(tpl[cache_key])
         session.stage_timings_ms["total_ms"] = round((time.perf_counter() - t_start) * 1000, 2)
         with self._lock:
             self._sessions[deal_id] = session
@@ -809,6 +916,7 @@ class DealStore:
         uploaded_files: List[Tuple[str, bytes]],
         deal_name: Optional[str] = None,
         deal_profile: str = "MAINBOARD",
+        issue_route: str = "REG_6_1",
         proposed_bid_cr: str = "50.00",
         snapshot_json_str: Optional[str] = None,
     ) -> DealSession:
@@ -829,13 +937,14 @@ class DealStore:
         anchor: Optional[AnchorSummary] = None
         peers: List[Dict[str, Any]] = []
         board_designations: Dict[str, str] = {}
-        cme_info = {"file_name": "Uploaded CME", "as_of_date": "2026-10-12", "booked_cme_cr": D("902.71")}
+        env_cme = os.environ.get("VERIDESK_BOOKED_CME_CR", "0.00").strip() or "0.00"
+        cme_info = {"file_name": "Default Custom Exposure Config (0.00 baseline)", "as_of_date": "2026-10-15", "booked_cme_cr": D(env_cme)}
         policy_meta = {"sha256": "UPLOADED_ATTESTED_" + uuid.uuid4().hex[:12], "page_count": 1, "is_scanned": False}
         exp_params = {
-            "existing_equity_cr": "16.82",
-            "existing_mainboard_pipeline_cr": "2328.84",
-            "existing_sme_exposure_cr": "0",
-            "cme_as_of_date": "2026-10-12",
+            "existing_equity_cr": "0.00",
+            "existing_mainboard_pipeline_cr": "0.00",
+            "existing_sme_exposure_cr": "0.00",
+            "cme_as_of_date": "2026-10-15",
             "offer_eval_date": "2026-10-15",
         }
         bid_params = {
@@ -843,10 +952,12 @@ class DealStore:
             "treps_rate_pct": "6.75",
             "fd_rate_pct": "6.75",
             "blocked_days": 3,
-            "expected_listing_gain_pct": "15.00",
+            "expected_listing_gain_pct": "0.00",
         }
         profile_norm = DealProfile.SME.value if deal_profile.strip().upper() == "SME" else DealProfile.MAINBOARD.value
+        route_norm = "REG_6_2" if issue_route.strip().upper() == "REG_6_2" else "REG_6_1"
         rating_cleared = True
+        real_pdf_parsed = False
 
         # Save uploaded files
         for raw_name, payload in uploaded_files:
@@ -905,11 +1016,14 @@ class DealStore:
                     slots.update(rhp_res["slots"])
                     peers = rhp_res["peers"]
                     board_designations = rhp_res["board_designations"]
+                    real_pdf_parsed = True
                     docs.append(build_doc_registry_record(p, f"DOC_UP_{idx+1}", "RHP", SourceTier.T1, "2026-10-15", "Issuer Upload", Confidentiality.PUBLIC, toc_page_offset=rhp_res["router"].toc_page_offset))
                 else:
-                    generic_res = self._parse_generic_pdf_deal(p, deal_name)
+                    generic_doc = build_doc_registry_record(p, f"DOC_UP_{idx+1}", "OFFER_DOCUMENT_PDF", SourceTier.T1, "2026-10-15", "Issuer Upload", Confidentiality.PUBLIC)
+                    generic_res = self._parse_generic_pdf_deal(p, deal_name, docs=[generic_doc], db=db)
                     slots.update(generic_res["slots"])
-                    docs.append(build_doc_registry_record(p, f"DOC_UP_{idx+1}", "OFFER_DOCUMENT_PDF", SourceTier.T1, "2026-10-15", "Issuer Upload", Confidentiality.PUBLIC, toc_page_offset=generic_res["toc_offset"]))
+                    real_pdf_parsed = True
+                    docs.append(generic_doc.model_copy(update={"toc_page_offset": generic_res["toc_offset"]}))
 
         # Merge snapshot JSON blobs
         for jname, jdata in json_blobs:
@@ -994,48 +1108,133 @@ class DealStore:
             policy_meta=policy_meta,
             rating_license_cleared=rating_cleared,
             policy_attested=True,
+            issue_route=route_norm,
+            real_pdf_parsed=real_pdf_parsed,
             model_registry=registry.list_all(),
         )
         _recompute_session(session, actor="CustomIngestPipeline", action=AuditAction.POLICY_GATE, reason="Completed custom deal ingestion, DAG & Policy Gate.")
+        session.excel_formula_count = estimate_formula_count(session_to_generator_bundle(session))
         session.stage_timings_ms["total_ms"] = round((time.perf_counter() - t_start) * 1000, 2)
         with self._lock:
             self._sessions[deal_id] = session
         return session
 
-    def _parse_generic_pdf_deal(self, pdf_path: Path, deal_name: Optional[str]) -> Dict[str, Any]:
-        """Generic regex + table extraction for non-Tonbo custom IPO PDFs."""
+    def _parse_generic_pdf_deal(
+        self,
+        pdf_path: Path,
+        deal_name: Optional[str],
+        docs: Optional[List[DocumentRegistryRecord]] = None,
+        db: Optional[VeriDeskDB] = None,
+    ) -> Dict[str, Any]:
+        """Expanded regex + TOC + optional PUBLIC-only LLM extraction for unseen Mainboard/SME IPO PDFs."""
         router = RHPTocRouter(pdf_path)
         slots: Dict[str, ExtractedFieldRecord] = {}
         fname = pdf_path.name
         with pdfplumber.open(str(pdf_path)) as pdf:
-            sample_pages = min(15, len(pdf.pages))
-            full_head = "\n".join((pdf.pages[i].extract_text() or "") for i in range(sample_pages))
-            # Check issuer name from cover lines
-            p1_lines = [ln.strip() for ln in (pdf.pages[0].extract_text() or "").splitlines() if ln.strip()]
+            n_pages = len(pdf.pages)
+            scan_indices = list(range(min(40, n_pages)))
+            for section_key in ("THE OFFER", "SUMMARY FINANCIAL", "CAPITAL STRUCTURE", "BASIS FOR OFFER"):
+                resolved = router.resolve_section(section_key)
+                if resolved and 1 <= resolved <= n_pages:
+                    for pno in range(max(1, resolved), min(n_pages, resolved + 5) + 1):
+                        scan_indices.append(pno - 1)
+            scan_indices = sorted(set(scan_indices))
+
+            page_texts: Dict[int, str] = {}
+            for idx in scan_indices:
+                page_texts[idx + 1] = pdf.pages[idx].extract_text() or ""
+            corpus = "\n".join(page_texts[pno] for pno in sorted(page_texts))
+
+            def _mk_slot(sid: str, label: str, dec_val: Optional[Decimal], raw: str, unit: str, period: str, page: int, sec: str, crit: bool = False, state: SlotState = SlotState.VALUE, text_val: Optional[str] = None, caveat: Optional[str] = None) -> ExtractedFieldRecord:
+                return ExtractedFieldRecord(
+                    slot_id=sid, field_name=label, state=state,
+                    decimal_value=dec_val if state == SlotState.VALUE and unit != "Text" else None,
+                    text_value=text_val if unit == "Text" else None,
+                    raw_text=raw, unit=unit, period=period,
+                    source_file=fname, source_tier=SourceTier.T1, pdf_page=page,
+                    section=sec, empirical_conf=D("0.88"), is_critical=crit, caveat=caveat,
+                )
+
+            p1_lines = [ln.strip() for ln in page_texts.get(1, "").splitlines() if ln.strip()]
             inferred_name = deal_name
             if not inferred_name:
-                for ln in p1_lines[:10]:
-                    if "LIMITED" in ln.upper() or "LTD" in ln.upper():
+                for ln in p1_lines[:15]:
+                    if ("LIMITED" in ln.upper() or "LTD" in ln.upper()) and len(ln) <= 90:
                         inferred_name = ln
                         break
             if inferred_name:
-                slots["issuer_name"] = ExtractedFieldRecord(
-                    slot_id="issuer_name", field_name="Issuer Legal Name", state=SlotState.VALUE,
-                    text_value=inferred_name, raw_text=inferred_name, unit="Text", period="STATIC",
-                    source_file=fname, source_tier=SourceTier.T1, pdf_page=1, section="Cover", is_critical=True,
-                )
-            m_pb = re.search(r"Price Band.*?(?:₹|Rs\.?)\s*([\d,]+)\s*(?:to|-|–)\s*(?:₹|Rs\.?)\s*([\d,]+)", full_head, re.I | re.S)
+                slots["issuer_name"] = _mk_slot("issuer_name", "Issuer Legal Name", None, inferred_name, "Text", "STATIC", 1, "Cover", True, text_val=inferred_name)
+
+            m_fv = re.search(r"face\s+value\s+(?:of\s+)?(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d+)?)", corpus, re.I)
+            if m_fv:
+                fv, _ = parse_indian_decimal(m_fv.group(1))
+                if fv is not None:
+                    slots["face_value"] = _mk_slot("face_value", "Face Value per Share", fv, m_fv.group(1), "₹", "STATIC", 1, "Cover", True)
+
+            m_pb = re.search(r"Price\s+Band.*?(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d+)?)\s*(?:to|-|–)\s*(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d+)?)", corpus, re.I | re.S)
             if m_pb:
                 lv, _ = parse_indian_decimal(m_pb.group(1))
                 uv, _ = parse_indian_decimal(m_pb.group(2))
                 if lv is not None and uv is not None:
-                    slots["lower_price_band"] = ExtractedFieldRecord(slot_id="lower_price_band", field_name="Lower Price Band", state=SlotState.VALUE, decimal_value=lv, raw_text=m_pb.group(1), unit="₹", period="AS_OF_OFFER", source_file=fname, source_tier=SourceTier.T1, pdf_page=1, section="Offer", is_critical=True)
-                    slots["upper_price_band"] = ExtractedFieldRecord(slot_id="upper_price_band", field_name="Upper Price Band", state=SlotState.VALUE, decimal_value=uv, raw_text=m_pb.group(2), unit="₹", period="AS_OF_OFFER", source_file=fname, source_tier=SourceTier.T1, pdf_page=1, section="Offer", is_critical=True)
-            m_lot = re.search(r"(?:Bid\s+)?Lot\s+Size\s*[:\-]?\s*([\d,]+)\s+Equity", full_head, re.I)
+                    slots["lower_price_band"] = _mk_slot("lower_price_band", "Lower Price Band", lv, m_pb.group(1), "₹", "AS_OF_OFFER", 1, "Offer", True)
+                    slots["upper_price_band"] = _mk_slot("upper_price_band", "Upper Price Band", uv, m_pb.group(2), "₹", "AS_OF_OFFER", 1, "Offer", True)
+
+            m_lot = re.search(r"(?:Bid\s+)?Lot\s+Size\s*[:\-]?\s*([\d,]+)\s*(?:Equity|Shares)", corpus, re.I)
             if m_lot:
                 lotv, _ = parse_indian_decimal(m_lot.group(1))
                 if lotv is not None:
-                    slots["lot_size"] = ExtractedFieldRecord(slot_id="lot_size", field_name="Bid Lot Size", state=SlotState.VALUE, decimal_value=lotv, raw_text=m_lot.group(1), unit="Shares", period="AS_OF_OFFER", source_file=fname, source_tier=SourceTier.T1, pdf_page=1, section="Offer", is_critical=True)
+                    slots["lot_size"] = _mk_slot("lot_size", "Bid Lot Size", lotv, m_lot.group(1), "Shares", "AS_OF_OFFER", 1, "Offer", True)
+
+            m_fresh_nil = re.search(r"Fresh\s+Issue[^\n]{0,40}\b(Nil|NIL|Not\s+Applicable)\b", corpus, re.I)
+            m_fresh_num = re.search(r"Fresh\s+Issue\s+(?:of\s+)?(?:up\s+to\s+)?([\d,]+)\s+Equity\s+Shares", corpus, re.I)
+            if m_fresh_nil:
+                slots["fresh_issue_shares"] = _mk_slot("fresh_issue_shares", "Fresh Issue Shares", None, "Nil", "Shares", "AS_OF_OFFER", 1, "THE OFFER", True, state=SlotState.NIL)
+            elif m_fresh_num:
+                fv_sh, _ = parse_indian_decimal(m_fresh_num.group(1))
+                if fv_sh is not None:
+                    slots["fresh_issue_shares"] = _mk_slot("fresh_issue_shares", "Fresh Issue Shares", fv_sh, m_fresh_num.group(1), "Shares", "AS_OF_OFFER", 1, "THE OFFER", True)
+
+            m_ofs = re.search(r"Offer\s+for\s+Sale\s+(?:of\s+)?(?:up\s+to\s+)?([\d,]+)\s+Equity\s+Shares", corpus, re.I)
+            if m_ofs:
+                ofs_sh, _ = parse_indian_decimal(m_ofs.group(1))
+                if ofs_sh is not None:
+                    slots["ofs_shares"] = _mk_slot("ofs_shares", "Offer for Sale Shares", ofs_sh, m_ofs.group(1), "Shares", "AS_OF_OFFER", 1, "THE OFFER", True)
+
+            m_pre = re.search(r"(?:Equity\s+Shares\s+outstanding\s+prior\s+to\s+the\s+Offer|Pre[- ]?Offer\s+Equity\s+Shares)\s*[:\-]?\s*([\d,]+)", corpus, re.I)
+            if m_pre:
+                pre_sh, _ = parse_indian_decimal(m_pre.group(1))
+                if pre_sh is not None:
+                    slots["pre_issue_shares"] = _mk_slot("pre_issue_shares", "Pre-Issue Equity Shares", pre_sh, m_pre.group(1), "Shares", "AS_OF_OFFER", 1, "Capital Structure", True)
+
+            unit_is_million = bool(re.search(r"(?:₹|Rs\.?|INR)\s*in\s*millions?|\(in\s*millions?\)", corpus, re.I))
+            div_factor = D("10") if unit_is_million else D("1")
+            unit_note = "Auto-converted ₹ Million -> ₹ Crore (/10)" if unit_is_million else "Parsed in ₹ Crore"
+            for sid, label, pat, crit in (
+                ("fy26_revenue_cr", "FY26 Revenue from Operations", r"Revenue\s+from\s+operations[^\d(]{0,30}(\(?[\d,]+\.\d{2}\)?)", False),
+                ("fy26_pat_cr", "FY26 PAT", r"(?:Restated\s+)?Profit\s+(?:for\s+the\s+year|after\s+tax)[^\d(]{0,35}(\(?[\d,]+\.\d{2}\)?)", True),
+                ("fy26_networth_cr", "FY26 Net Worth", r"(?:Total\s+Equity|Net\s+Worth)[^\d(]{0,30}(\(?[\d,]+\.\d{2}\)?)", False),
+            ):
+                m_fin = re.search(pat, corpus, re.I)
+                if m_fin:
+                    val, st = parse_indian_decimal(m_fin.group(1))
+                    if val is not None and st == SlotState.VALUE:
+                        slots[sid] = _mk_slot(sid, label, val / div_factor, m_fin.group(1), "₹ Cr", "FY26", 1, "Summary Financials", crit, caveat=unit_note)
+
+            m_brlm = re.search(r"BOOK\s+RUNNING\s+LEAD\s+MANAGERS?.*?\n([A-Za-z0-9 &.,()\-]+(?:Limited|Ltd\.?|Capital|Securities)[A-Za-z0-9 &.,()\-]*)", corpus, re.I | re.S)
+            if m_brlm:
+                brlm_txt = re.sub(r"\s+", " ", m_brlm.group(1)).strip()[:120]
+                slots["brlm"] = _mk_slot("brlm", "Book Running Lead Manager(s)", None, brlm_txt, "Text", "STATIC", 1, "Cover", False, text_val=brlm_txt)
+            m_reg = re.search(r"REGISTRAR\s+TO\s+THE\s+OFFER.*?\n([A-Za-z0-9 &.,()\-]+(?:Limited|Ltd\.?|Private)[A-Za-z0-9 &.,()\-]*)", corpus, re.I | re.S)
+            if m_reg:
+                reg_txt = re.sub(r"\s+", " ", m_reg.group(1)).strip()[:120]
+                slots["registrar"] = _mk_slot("registrar", "Registrar to the Offer", None, reg_txt, "Text", "STATIC", 1, "Cover", False, text_val=reg_txt)
+
+            if docs:
+                llm_slots = extract_public_rhp_fields_via_llm(corpus[:12000], docs, source_file=fname, db=db)
+                for lsid, lrec in llm_slots.items():
+                    if lsid not in slots:
+                        slots[lsid] = lrec
+
         return {"slots": slots, "toc_offset": router.toc_page_offset}
 
     def _merge_json_snapshot_into_slots(
@@ -1628,6 +1827,11 @@ def serialize_deal_state(session: DealSession, role: str = "IC_APPROVER") -> Dic
                 "eps_diluted": str(round_dp(eps_m.result_decimal, 2)) if (eps_m and eps_m.result_decimal is not None) else "BLOCKED",
                 "ronw_pct": str(issuer_ronw) if issuer_ronw is not None else "NA",
                 "ronw_state": "VALUE" if issuer_ronw is not None else "NOT_APPLICABLE",
+                "ronw_basis_note": (
+                    "Computed FY26 PAT/Closing NW = 9.20%; RHP Folio 141 Average NW basis = 9.75% — both disclosed"
+                    if "tonbo" in issuer_name.lower()
+                    else "Computed FY26 PAT / Closing Net Worth"
+                ),
                 "nav": str(issuer_nav) if issuer_nav is not None else "NA",
                 "printed_folio": 89,
                 "pdf_page": 94,
@@ -1637,6 +1841,9 @@ def serialize_deal_state(session: DealSession, role: str = "IC_APPROVER") -> Dic
     return {
         "deal_id": session.deal_id,
         "deal_profile": session.deal_profile,
+        "issue_route": session.issue_route,
+        "real_pdf_parsed": session.real_pdf_parsed,
+        "excel_formula_count": session.excel_formula_count,
         "calc_version": session.calc_version,
         "role_context": {
             "role": role_norm,
@@ -1683,6 +1890,8 @@ def session_to_generator_bundle(session: DealSession) -> Dict[str, Any]:
     return {
         "deal_id": session.deal_id,
         "deal_profile": session.deal_profile,
+        "issue_route": session.issue_route,
+        "real_pdf_parsed": session.real_pdf_parsed,
         "calc_version": session.calc_version,
         "docs": session.docs,
         "slots": session.slots,

@@ -74,13 +74,22 @@
     "facilities_cr": "35.00",
     "license_cleared": true
   },
+  "bank_policy_base": {
+    "policy_id": "SYNTHETIC_DEMO_SME_POLICY_V2026",
+    "config_source": "SYNTHETIC_DEMO_BANK_BASE",
+    "paidup_capital_and_reserves_cr": "10500.00",
+    "networth_cr": "10000.00",
+    "capital_funds_cr": "11000.00",
+    "sme_limit_cr": "150.00",
+    "as_of_date": "2026-09-30"
+  },
   "exposure_and_bid": {
     "proposed_bid_cr": "15.00",
     "cme_as_of_date": "2026-10-18",
-    "existing_equity_cr": "16.82",
-    "existing_mainboard_pipeline_cr": "2328.84",
+    "existing_equity_cr": "40.00",
+    "existing_mainboard_pipeline_cr": "80.00",
     "existing_sme_exposure_cr": "0.00",
-    "booked_cme_cr": "902.71",
+    "booked_cme_cr": "120.00",
     "qib_expected_oversubscription_x": "25",
     "treps_rate_pct": "6.50",
     "fd_rate_pct": "6.75",

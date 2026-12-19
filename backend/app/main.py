@@ -169,6 +169,7 @@ async def api_ingest_deal(
     files: List[UploadFile] = File(default=[]),
     deal_name: Optional[str] = Form(default=None),
     deal_profile: str = Form(default="MAINBOARD"),
+    issue_route: str = Form(default="REG_6_1"),
     proposed_bid_cr: str = Form(default="50.00"),
     snapshot_json: Optional[str] = Form(default=None),
     role: str = Query(default="IC_APPROVER"),
@@ -184,6 +185,7 @@ async def api_ingest_deal(
             uploaded_files=uploaded,
             deal_name=deal_name,
             deal_profile=deal_profile,
+            issue_route=issue_route,
             proposed_bid_cr=proposed_bid_cr,
             snapshot_json_str=snapshot_json,
         )
@@ -334,8 +336,9 @@ def api_export_artifact(deal_id: str, artifact: str) -> Response:
 
     if art == "word":
         out_path = export_dir / f"{deal_id}_v{session.calc_version}_ic_note.docx"
+        use_llm = os.environ.get("VERIDESK_ENABLE_LLM_NARRATIVE", "0").strip() == "1"
         try:
-            generate_ic_note_docx(bundle, out_path, db=session.db)
+            generate_ic_note_docx(bundle, out_path, db=session.db, use_llm=use_llm)
         except NumericLinterExportError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return FileResponse(

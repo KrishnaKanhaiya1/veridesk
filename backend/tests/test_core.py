@@ -125,7 +125,7 @@ def test_sme_synthetic_generalization_and_api(tmp_path: Path) -> None:
     assert res["policy"]["hard_block"] is False
     sme_lim = next(c for c in res["policy"]["checks"] if c.rule_id == "LIM_SME_1_5")
     assert sme_lim.status == ComplianceStatus.PASS
-    assert sme_lim.headroom == D("279.40")
+    assert sme_lim.headroom == D("135.00")
     chk_mcap_sme = next(c for c in res["policy"]["checks"] if c.rule_id == "CHK_02_MCAP")
     assert chk_mcap_sme.status == ComplianceStatus.PASS
     assert "SME" in chk_mcap_sme.threshold and "Mainboard" in chk_mcap_sme.reviewer_note
@@ -199,22 +199,69 @@ def test_tonbo_real_archive_ground_truth_and_adversarial(tmp_path: Path) -> None
     chain_ok, _, _ = db.verify_audit_chain()
     assert chain_ok is True
 
-    # 10-attack NumericLinter + 5 Adversarial + Baselines
+    # 12-attack NumericLinter + 5 Adversarial + Executed Naive Baseline
     bench = run_benchmark(ARCHIVE_ROOT)
-    assert bench["numeric_linter_10_attacks"]["blocked"] == 10
-    assert bench["numeric_linter_10_attacks"]["escape_rate_pct"] == 0.0
+    assert bench["numeric_linter_12_attacks"]["blocked"] == 12
+    assert bench["numeric_linter_12_attacks"]["escape_rate_pct"] == 0.0
     assert all(v["pass"] for v in bench["adversarial_5_cases"].values())
     assert bench["security_and_audit"]["egress_guard_blocked_external"] is True
     assert bench["security_and_audit"]["sqlite_update_trigger_blocked"] is True
     assert bench["security_and_audit"]["sqlite_delete_trigger_blocked"] is True
     assert bench["security_and_audit"]["sha256_chain_valid"] is True
-    assert "Controlled deterministic benchmark suite" in bench["benchmark_scope"]
-    assert "Simulated_Rules_Only_Regex_Baseline" in bench["baseline_comparison"]
-    assert "Simulated_Unchecked_LLM_RAG_Baseline" in bench["baseline_comparison"]
+    assert "Naive_Regex_Float_Baseline" in bench["baseline_comparison"]
+    assert "executed_trap_outputs" in bench["baseline_comparison"]["Naive_Regex_Float_Baseline"]
     vd_cmp = bench["baseline_comparison"]["VeriDesk_Hybrid_Deterministic_Core"]
     assert vd_cmp["hallucination_escape_rate_pct"] == 0.0
     assert vd_cmp["unflagged_uncertainty_rate_pct"] == 0.0
     assert vd_cmp["formula_parity_ratio"] == "8/8"
-    assert vd_cmp["hallucination_blocked_ratio"] == "10/10"
-    assert "methodology_note" in bench["baseline_comparison"]["Simulated_Unchecked_LLM_RAG_Baseline"]
+    assert vd_cmp["hallucination_blocked_ratio"] == "12/12"
+    assert "measured_productivity" in bench
+    assert "methodology_note" in bench["baseline_comparison"]["Naive_Regex_Float_Baseline"]
     db.close()
+
+
+def test_numeric_linter_blocks_bare_integer_bypass() -> None:
+    """Permanent regression test proving bare financial integers cannot bypass NumericLinter."""
+    from backend.app.deal_store import _build_tonbo_public_cloud_template
+
+    tpl = _build_tonbo_public_cloud_template()
+    config = PolicyConfig.load()
+    dag_res = DecimalDAG.compute_all(tpl["slots"], DealProfile.MAINBOARD, config, D("595.00"))
+    pol_res = PolicyEngine.evaluate(
+        tpl["slots"], dag_res["metrics"], [], config, DealProfile.MAINBOARD, D("595.00"),
+        D("16.82"), D("2328.84"), D("0"), "2026-09-30", "2026-10-12", "SHA", True, False,
+    )
+    allowed = NumericLinter.build_allowed_number_set(
+        tpl["slots"], dag_res["metrics"], pol_res["checks"], tpl["anchor"], dag_res["sensitivity_table"]
+    )
+    attack = "FY26 PAT grew 43% to Rs 100 Cr across 95 schemes at a 150x P/E and 30% margin."
+    report = NumericLinter.lint_with_offsets(attack, allowed)
+    assert report["status"] == "FAIL"
+    assert report["passed"] is False
+    flagged = {t["token"] for t in report["offending_tokens"]}
+    assert {"43", "100", "95", "150", "30"} <= flagged, f"Expected all 5 bare ints flagged, got {flagged}"
+    for tok in report["offending_tokens"]:
+        assert attack[tok["start"]:tok["end"]] == tok["token"]
+
+
+def test_public_cloud_template_exact_folio_141_peers_and_anchor_parity() -> None:
+    """Verify public cloud fallback carries exact RHP Folio 141 peers, 43-row Anchor & 4 traps."""
+    from backend.app.deal_store import _build_tonbo_public_cloud_template
+
+    tpl = _build_tonbo_public_cloud_template()
+    peer_map = {p["company"]: p for p in tpl["peers"]}
+    assert peer_map["Paras Defence and Space Technologies Limited"]["pe"] == D("117.74")
+    assert peer_map["Paras Defence and Space Technologies Limited"]["nav"] == D("90.02")
+    assert peer_map["Data Patterns (India) Limited"]["pe"] == D("87.29")
+    assert peer_map["Data Patterns (India) Limited"]["nav"] == D("310.08")
+    assert peer_map["Astra Microwave Products Limited"]["pe"] == D("83.92")
+    assert peer_map["Astra Microwave Products Limited"]["eps_diluted"] == D("20.27")
+    assert peer_map["Astra Microwave Products Limited"]["nav"] == D("138.46")
+    assert peer_map["Zen Technologies Limited"]["pe"] == D("73.44")
+    assert peer_map["Zen Technologies Limited"]["nav"] == D("209.22")
+    assert peer_map["Bharat Electronics Limited"]["pe"] == D("45.70")
+    assert peer_map["Bharat Electronics Limited"]["nav"] == D("32.82")
+    assert tpl["anchor"] is not None and tpl["anchor"].total_rows == 43
+    assert tpl["anchor"].total_shares == D("3648013")
+    assert tpl["anchor"].total_amount_cr == D("255.36091")
+    assert len(tpl["manual_traps"]) == 4

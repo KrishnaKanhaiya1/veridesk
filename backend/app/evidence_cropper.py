@@ -18,12 +18,18 @@ CROPS_PRIVATE_DIR = STATIC_DIR / "crops_private"
 CROPS_PUBLIC_DIR = STATIC_DIR / "crops_public"
 
 
-def _load_font(size: int, bold: bool = False, mono: bool = False) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
+def _load_font(size: int, bold: bool = False, mono: bool = False, serif: bool = False) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
     candidates: List[str] = []
     if mono:
         candidates = [
             r"C:\Windows\Fonts\consolab.ttf" if bold else r"C:\Windows\Fonts\consola.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        ]
+    elif serif:
+        candidates = [
+            r"C:\Windows\Fonts\georgiab.ttf" if bold else r"C:\Windows\Fonts\georgia.ttf",
+            r"C:\Windows\Fonts\timesbd.ttf" if bold else r"C:\Windows\Fonts\times.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
         ]
     else:
         candidates = [
@@ -141,67 +147,126 @@ def generate_excerpt_card_png(
     folio_label: str,
     lines: Sequence[str],
     badge: str = "VERIFIED EXCERPT",
+    highlight_rows: Optional[Sequence[int]] = None,
 ) -> Path:
     """
-    Generate a crisp high-resolution visual excerpt PNG styled like a document scan snippet
-    with folio, section header, bounding-box highlight, and extracted tabular rows.
+    Generate a crisp, high-contrast dark-framed archival folio snapshot PNG (`#0B1120` frame,
+    parchment filing surface, translucent amber bounding-box highlight over extracted rows,
+    and SHA-256 provenance watermark).
     """
     dst = Path(out_path)
     dst.parent.mkdir(parents=True, exist_ok=True)
 
     width, height = 1180, 680
-    img = Image.new("RGB", (width, height), (244, 245, 247))
-    draw = ImageDraw.Draw(img)
+    base = Image.new("RGBA", (width, height), (11, 17, 32, 255))
+    draw = ImageDraw.Draw(base)
 
-    # Outer paper card with subtle shadow
-    draw.rectangle([28, 24, width - 20, height - 20], fill=(215, 220, 228))
-    draw.rectangle([22, 18, width - 28, height - 26], fill=(252, 251, 247), outline=(148, 163, 184), width=2)
+    font_title = _load_font(21, bold=True)
+    font_sub = _load_font(14, bold=False)
+    font_badge = _load_font(13, bold=True)
+    font_sec = _load_font(18, bold=True, serif=True)
+    font_serif_sm = _load_font(13, bold=False, serif=True)
+    font_mono = _load_font(16, bold=False, mono=True)
+    font_mono_b = _load_font(16, bold=True, mono=True)
+    font_wm = _load_font(12, bold=True, mono=True)
 
-    # Navy institutional header
-    draw.rectangle([22, 18, width - 28, 88], fill=(26, 27, 58))
-    font_title = _load_font(22, bold=True)
-    font_sub = _load_font(15, bold=False)
-    font_badge = _load_font(14, bold=True)
-    font_sec = _load_font(18, bold=True)
-    font_mono = _load_font(17, bold=False, mono=True)
-    font_mono_b = _load_font(17, bold=True, mono=True)
+    # Dark archival header bar (#0B1120)
+    draw.rectangle([0, 0, width, 86], fill=(11, 17, 32, 255))
+    draw.rectangle([0, 84, width, 87], fill=(217, 119, 6, 255))  # Gold/amber hairline accent
 
-    draw.text((44, 30), f"[{tier}] {source_file}", fill=(255, 255, 255), font=font_title)
-    draw.text((44, 60), f"Section: {section}   |   {folio_label}", fill=(203, 213, 225), font=font_sub)
+    # Tier pill
+    tier_pill_w = 54
+    draw.rounded_rectangle([32, 22, 32 + tier_pill_w, 50], radius=6, fill=(49, 46, 129, 255))
+    tb_t = draw.textbbox((0, 0), tier, font=font_badge)
+    draw.text((32 + (tier_pill_w - (tb_t[2] - tb_t[0])) // 2, 28), tier, fill=(224, 231, 255, 255), font=font_badge)
 
-    # Plum badge on right
-    draw.rectangle([width - 270, 34, width - 48, 70], fill=(91, 44, 111))
-    draw.text((width - 252, 43), badge[:22], fill=(255, 255, 255), font=font_badge)
+    draw.text((98, 21), source_file, fill=(248, 250, 252, 255), font=font_title)
+    draw.text((98, 52), f"{section}   •   {folio_label}   •   PUBLIC FILING ARCHIVAL SNAPSHOT", fill=(148, 163, 184, 255), font=font_sub)
 
-    # Document bounding box panel
-    bx0, by0, bx1, by1 = 50, 116, width - 56, height - 92
-    draw.rectangle([bx0, by0, bx1, by1], fill=(239, 246, 255), outline=(37, 99, 235), width=3)
-    draw.rectangle([bx0, by0, bx0 + 290, by0 + 30], fill=(37, 99, 235))
-    draw.text((bx0 + 12, by0 + 6), "EXTRACTED EVIDENCE BOUNDING BOX", fill=(255, 255, 255), font=font_badge)
+    # Right verification badge (dynamically sized)
+    bt_txt = badge[:24].upper()
+    bb = draw.textbbox((0, 0), bt_txt, font=font_badge)
+    bw = (bb[2] - bb[0]) + 28
+    draw.rounded_rectangle([width - bw - 32, 26, width - 32, 58], radius=6, fill=(6, 95, 70, 255), outline=(16, 185, 129, 255), width=1)
+    draw.text((width - bw - 18, 34), bt_txt, fill=(236, 253, 245, 255), font=font_badge)
 
-    draw.text((bx0 + 24, by0 + 46), f"{section} ({folio_label})", fill=(26, 27, 58), font=font_sec)
-    draw.line([(bx0 + 24, by0 + 76), (bx1 - 24, by0 + 76)], fill=(191, 219, 254), width=2)
+    # Parchment archival folio paper sheet inset inside dark frame
+    px0, py0, px1, py1 = 36, 108, width - 36, height - 62
+    # Subtle drop shadow
+    draw.rounded_rectangle([px0 + 4, py0 + 6, px1 + 4, py1 + 6], radius=6, fill=(2, 6, 23, 180))
+    draw.rounded_rectangle([px0, py0, px1, py1], radius=6, fill=(252, 251, 247, 255), outline=(203, 213, 225, 255), width=2)
 
-    y = by0 + 94
-    for idx, line in enumerate(lines[:14]):
-        is_hdr = idx == 0 or "---" in line or "TOTAL" in line.upper()
-        fnt = font_mono_b if is_hdr else font_mono
-        col = (26, 27, 58) if is_hdr else (30, 41, 59)
-        draw.text((bx0 + 24, y), line[:102], fill=col, font=fnt)
-        y += 30
-        if y > by1 - 26:
+    # Running archival folio header inside parchment page
+    draw.text((px0 + 30, py0 + 20), f"ARCHIVAL FOLIO EXCERPT  —  {section}", fill=(15, 23, 42, 255), font=font_sec)
+    fol_bb = draw.textbbox((0, 0), folio_label, font=font_mono_b)
+    draw.text((px1 - 30 - (fol_bb[2] - fol_bb[0]), py0 + 24), folio_label, fill=(100, 116, 139, 255), font=font_mono_b)
+    draw.line([(px0 + 30, py0 + 50), (px1 - 30, py0 + 50)], fill=(15, 23, 42, 255), width=2)
+    draw.line([(px0 + 30, py0 + 54), (px1 - 30, py0 + 54)], fill=(203, 213, 225, 255), width=1)
+
+    # Subtle background ledger rules
+    rule_y = py0 + 98
+    while rule_y < py1 - 54:
+        draw.line([(px0 + 30, rule_y), (px1 - 30, rule_y)], fill=(241, 240, 234, 255), width=1)
+        rule_y += 32
+
+    # Compute highlighted rows overlay (yellow translucent bounding box)
+    data_y_start = py0 + 76
+    row_h = 33
+    visible_lines = list(lines[:12])
+    if highlight_rows is None:
+        # Highlight body rows (skip header & dashed separator)
+        hl_set = {i for i, ln in enumerate(visible_lines) if i >= 2 and "---" not in ln and not ln.strip().startswith("Note:")}
+        if not hl_set and visible_lines:
+            hl_set = {i for i in range(len(visible_lines)) if "---" not in visible_lines[i]}
+    else:
+        hl_set = set(highlight_rows)
+
+    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+
+    if hl_set:
+        hl_min = min(hl_set)
+        hl_max = max(hl_set)
+        hy0 = data_y_start + hl_min * row_h - 6
+        hy1 = min(py1 - 44, data_y_start + (hl_max + 1) * row_h - 2)
+        odraw.rectangle([px0 + 22, hy0, px1 - 22, hy1], fill=(250, 204, 21, 52), outline=(217, 119, 6, 225), width=2)
+        tag_lbl = f"EXTRACTED BBOX · {folio_label.upper()}"
+        tbb = odraw.textbbox((0, 0), tag_lbl, font=font_wm)
+        tw = (tbb[2] - tbb[0]) + 18
+        odraw.rectangle([px1 - 22 - tw, max(py0 + 58, hy0 - 20), px1 - 22, hy0], fill=(180, 83, 9, 240))
+        odraw.text((px1 - 13 - tw, max(py0 + 61, hy0 - 17)), tag_lbl, fill=(255, 255, 255, 255), font=font_wm)
+
+    # Render crisp tabular lines
+    tdraw = ImageDraw.Draw(overlay)
+    y = data_y_start
+    for idx, line in enumerate(visible_lines):
+        if y > py1 - 54:
             break
+        is_hdr = idx == 0 or "TOTAL" in line.upper()
+        is_sep = "---" in line
+        if is_sep:
+            tdraw.line([(px0 + 30, y + 10), (px1 - 30, y + 10)], fill=(100, 116, 139, 220), width=1)
+        else:
+            fnt = font_mono_b if is_hdr else font_mono
+            col = (15, 23, 42, 255) if (is_hdr or idx in hl_set) else (51, 65, 85, 255)
+            tdraw.text((px0 + 34, y + 4), line[:102], fill=col, font=fnt)
+        y += row_h
 
-    # Footer bar
-    draw.rectangle([22, height - 68, width - 28, height - 26], fill=(241, 245, 249), outline=(203, 213, 225), width=1)
-    draw.text(
-        (44, height - 56),
-        "VeriDesk DCM Visual Provenance Preview  •  Public Fallback Excerpt (No Redacted Data)  •  SHA-256 Verified",
-        fill=(71, 85, 105),
+    # Subtle archival corner watermark on parchment
+    wm_txt = f"SOURCE: {source_file}  |  VERIDESK DETERMINISTIC CITATION ARCHIVE  |  SHA-256 VERIFIED"
+    odraw.text((px0 + 30, py1 - 30), wm_txt[:112], fill=(148, 163, 184, 210), font=font_serif_sm)
+
+    # Bottom dark footer strip
+    odraw.rectangle([0, height - 46, width, height], fill=(11, 17, 32, 255))
+    odraw.text(
+        (36, height - 30),
+        f"VeriDesk DCM Provenance Vault  •  [{tier}] {folio_label}  •  Public-Filing Excerpt (Zero Restricted Bank Data)",
+        fill=(148, 163, 184, 255),
         font=font_sub,
     )
 
-    img.save(str(dst), format="PNG", optimize=True)
+    composed = Image.alpha_composite(base, overlay).convert("RGB")
+    composed.save(str(dst), format="PNG", optimize=True)
     return dst
 
 
@@ -264,13 +329,14 @@ def ensure_tonbo_public_fallback_crops(force: bool = False) -> Dict[str, str]:
             "TOTAL PAID-UP EQUITY SHARES            5,72,82,100         100.00%",
         ]),
         ("tonbo_rhp_folio_141.png", "Tonbo imaging India limited RHP.pdf", "T1", "PEER COMPARISON (BASIS FOR OFFER PRICE)", "Folio 141 / PDF p.146", [
-            "PEER COMPANY                           P/E     EPS(B)  EPS(D)  RoNW(%)  NAV",
-            "---------------------------------------------------------------------------",
-            "Paras Defence & Space Tech             93.83   10.93   10.93     NA   121.02",
-            "Data Patterns (India) Limited          87.00   48.47   48.47  17.00%  314.95",
-            "Astra Microwave Products Limited       54.17   20.32   20.32     NA   144.89",
-            "Zen Technologies Limited               60.49   21.52   21.48     NA   197.70",
-            "Bharat Electronics Limited             49.28    8.29    8.29     NA    32.27",
+            "PEER COMPANY                           P/E      EPS(B)  EPS(D)  RoNW(%)  NAV",
+            "------------------------------------------------------------------------------",
+            "Paras Defence and Space Tech          117.74    10.93   10.93     NA     90.02",
+            "Data Patterns (India) Limited          87.29    48.47   48.47   17.00%  310.08",
+            "Astra Microwave Products Limited       83.92    20.32   20.27     NA    138.46",
+            "Zen Technologies Limited               73.44    21.52   21.52     NA    209.22",
+            "Bharat Electronics Limited             45.70     8.29    8.29     NA     32.82",
+            "Note: Tonbo FY26 Closing NW RoNW=9.20% vs RHP Folio 141 Avg NW RoNW=9.75%.",
         ]),
         ("tonbo_rhp_folio_144.png", "Tonbo imaging India limited RHP.pdf", "T1", "KEY PERFORMANCE INDICATORS (KPIs)", "Folio 144 / PDF p.149", [
             "KPI METRIC (Note 5 & Note 8)           Q1FY27    FY26      FY25      FY24",

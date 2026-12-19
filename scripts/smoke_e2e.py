@@ -92,6 +92,24 @@ with TestClient(app) as client:
         assert checked_crops >= 10, f"Too few working crops for {profile}: {checked_crops}"
 
         if profile == "tonbo_mainboard":
+            assert d["excel_formula_count"] == 431, f"Expected 431 formulas in clean-clone Tonbo, got {d['excel_formula_count']}"
+            assert d["anchor_category_breakdown"]["total_rows"] == 43, d["anchor_category_breakdown"]
+            assert len(d["manual_risk_audit_items"]) == 4, len(d["manual_risk_audit_items"])
+            peer_by_name = {p["company"]: p for p in d["peer_comparison_table"]}
+            assert peer_by_name["Paras Defence and Space Technologies Limited"]["pe"] == "117.74"
+            assert peer_by_name["Data Patterns (India) Limited"]["pe"] == "87.29"
+            assert peer_by_name["Astra Microwave Products Limited"]["pe"] == "83.92"
+            assert peer_by_name["Zen Technologies Limited"]["pe"] == "73.44"
+            assert peer_by_name["Bharat Electronics Limited"]["pe"] == "45.70"
+            c_cme = next(c for c in d["conflicts"] if c["slot_id"] == "cme_exposure_cr")
+            assert c_cme["tier_winner_tier"] == "T4" and c_cme["competing_tier"] == "T6", c_cme
+            # Bare-integer NumericLinter attack must FAIL
+            atk_r = client.post(
+                f"/api/deals/{did}/lint-narrative",
+                json={"text": "FY26 PAT grew 43% to Rs 100 Cr across 95 schemes at a 150x P/E and 30% margin."},
+            )
+            assert atk_r.status_code == 200 and atk_r.json()["status"] == "FAIL", atk_r.json()
+            assert {"43", "100", "95", "150", "30"} <= {t["token"] for t in atk_r.json()["offending_tokens"]}
             res = client.post(
                 f"/api/deals/{did}/resolve-conflict",
                 json={"slot_id": "cme_exposure_cr", "selected_value": "2345.66", "rationale": "Clean-clone test unlock", "reviewer": "CI"},
@@ -99,19 +117,34 @@ with TestClient(app) as client:
             assert res.status_code == 200 and res.json()["hard_block"] is False
 
         if profile in {"tonbo_mainboard", "synthetic_sme"}:
+            import io, openpyxl
             for art in ("excel", "word", "exceptions_json", "exceptions_csv", "audit_json", "audit_csv"):
                 rx = client.get(f"/api/deals/{did}/export/{art}")
                 assert rx.status_code == 200, f"Export {art} failed for {profile}: {rx.text}"
                 assert len(rx.content) > 100
+                if art == "excel":
+                    wb = openpyxl.load_workbook(io.BytesIO(rx.content), data_only=False)
+                    fc = sum(1 for ws in wb.worksheets for row in ws.iter_rows(values_only=True) for v in row if isinstance(v, str) and v.startswith("="))
+                    if profile == "tonbo_mainboard":
+                        assert fc == 431, f"Clean-clone Tonbo XLSX formulas={fc}"
+                    for ws in wb.worksheets:
+                        for row in ws.iter_rows(values_only=True):
+                            for v in row:
+                                if isinstance(v, str):
+                                    assert v not in {"Col9", "Col10", "Col11", "Col12"}, f"Found {v} in {profile}/{ws.title}"
+                                    if profile == "synthetic_sme":
+                                        assert "78.83x" not in v, f"78.83x leaked in SME XLSX: {v}"
 
     rb = client.get("/api/benchmark/run")
     assert rb.status_code == 200, rb.text
     bd = rb.json()
     assert bd["archive_present"] is False
     assert bd["adversarial_pass_ratio"] == "5/5", bd
-    assert bd["numeric_linter_10_attacks"]["escape_rate_pct"] == 0.0, bd
+    assert bd["numeric_linter_12_attacks"]["blocked"] == 12, bd
+    assert bd["numeric_linter_12_attacks"]["escape_rate_pct"] == 0.0, bd
+    assert "Naive_Regex_Float_Baseline" in bd["baseline_comparison"]
     assert "VeriDesk_Hybrid_Deterministic_Core" in bd["baseline_comparison"]
-    print(json.dumps({"clean_clone_ok": True, "archive_present": hd["archive_present"], "adversarial": bd["adversarial_pass_ratio"], "sme_mcap": bd["sme_generalization"]["post_issue_mcap_cr"]}))
+    print(json.dumps({"clean_clone_ok": True, "archive_present": hd["archive_present"], "adversarial": bd["adversarial_pass_ratio"], "linter_12": bd["numeric_linter_12_attacks"]["hallucination_blocked_ratio"], "sme_mcap": bd["sme_generalization"]["post_issue_mcap_cr"], "sme_headroom": bd["sme_generalization"]["sme_headroom_cr"]}))
 """
         env = dict(os.environ)
         env["PYTHONPATH"] = str(clone_root)
@@ -149,10 +182,13 @@ def main() -> int:
     bench_res = _run_step("Benchmark Suite (eval_benchmark.py)", [BACKEND_PYTHON, "-m", "backend.benchmarks.eval_benchmark"])
     bench_json = json.loads(bench_res["stdout"])
     assert bench_json["adversarial_pass_ratio"] == "5/5"
-    assert bench_json["numeric_linter_10_attacks"]["escape_rate_pct"] == 0.0
+    assert bench_json["numeric_linter_12_attacks"]["blocked"] == 12
+    assert bench_json["numeric_linter_12_attacks"]["escape_rate_pct"] == 0.0
     assert bench_json["security_and_audit"]["sha256_chain_valid"] is True
     summary["benchmark_adversarial"] = bench_json["adversarial_pass_ratio"]
-    summary["benchmark_linter_escape_pct"] = bench_json["numeric_linter_10_attacks"]["escape_rate_pct"]
+    summary["benchmark_linter_12"] = bench_json["numeric_linter_12_attacks"]["hallucination_blocked_ratio"]
+    summary["benchmark_linter_escape_pct"] = bench_json["numeric_linter_12_attacks"]["escape_rate_pct"]
+    summary["measured_productivity"] = bench_json["measured_productivity"]
 
     # 4. Direct Live Checks: 5-Tab Excel + LO Parity, 10-Sec Word (HARD_BLOCK vs OPEN), NumericLinter, SHA-256 Chain
     direct_code = r"""

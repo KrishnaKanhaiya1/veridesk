@@ -1,0 +1,406 @@
+{
+  "total_rows": 43,
+  "total_shares": "3648013",
+  "total_amount_cr": "255.36091",
+  "allocation_price": "700.00",
+  "mf_count": 12,
+  "mf_scheme_count": 25,
+  "mf_shares": "2105565",
+  "mf_pct": "57.72",
+  "insurer_count": 4,
+  "insurer_scheme_count": 9,
+  "insurer_shares": "285810",
+  "insurer_pct": "7.83",
+  "domestic_institutional_pct": "65.55",
+  "top5_pct": "31.69",
+  "top10_pct": "51.37",
+  "rows": [
+    {
+      "serial_no": 1,
+      "investor_name": "SBI INFRASTRUCTURE FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "249690",
+      "pct_anchor_portion": "6.84",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "174783000.00"
+    },
+    {
+      "serial_no": 2,
+      "investor_name": "ICICI PRUDENTIAL SMALLCAP FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "249690",
+      "pct_anchor_portion": "6.84",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "174783000.00"
+    },
+    {
+      "serial_no": 3,
+      "investor_name": "HDFC MUTUAL FUND - HDFC DEFENCE FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "136206",
+      "pct_anchor_portion": "3.73",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "95344200.00"
+    },
+    {
+      "serial_no": 4,
+      "investor_name": "HDFC MUTUAL FUND-HDFC CONSERVATIVE HYBRID FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "56742",
+      "pct_anchor_portion": "1.56",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "39719400.00"
+    },
+    {
+      "serial_no": 5,
+      "investor_name": "HDFC MUTUAL FUND - HDFC INNOVATION FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "56742",
+      "pct_anchor_portion": "1.56",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "39719400.00"
+    },
+    {
+      "serial_no": 6,
+      "investor_name": "KOTAK MAHINDRA TRUSTEE CO LTD A/C KOTAK SERVICES FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "87402",
+      "pct_anchor_portion": "2.40",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "61181400.00"
+    },
+    {
+      "serial_no": 7,
+      "investor_name": "KOTAK INFRASTRUCTURE & ECONOMIC REFORM FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "81123",
+      "pct_anchor_portion": "2.22",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "56786100.00"
+    },
+    {
+      "serial_no": 8,
+      "investor_name": "KOTAK MAHINDRA TRUSTEE CO LTD A/C KOTAK MANUFACTURE IN INDIA FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "81123",
+      "pct_anchor_portion": "2.22",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "56786100.00"
+    },
+    {
+      "serial_no": 9,
+      "investor_name": "NIPPON LIFE INDIA TRUSTEE LTD- A/C NIPPON POWER & INFRA FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "124845",
+      "pct_anchor_portion": "3.42",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "87391500.00"
+    },
+    {
+      "serial_no": 10,
+      "investor_name": "NIPPON LIFE INDIA TRUSTEE LTD- A/C NIPPON INDIA VALUE FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "124845",
+      "pct_anchor_portion": "3.42",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "87391500.00"
+    },
+    {
+      "serial_no": 11,
+      "investor_name": "ARANDA INVESTMENTS PTE. LTD.",
+      "category": "FPI_OR_OTHER",
+      "shares_allocated": "249690",
+      "pct_anchor_portion": "6.84",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "174783000.00"
+    },
+    {
+      "serial_no": 12,
+      "investor_name": "GOLDMAN SACHS FUNDS - GOLDMAN SACHS INDIA EQUITY PORTFOLIO",
+      "category": "FPI_OR_OTHER",
+      "shares_allocated": "249690",
+      "pct_anchor_portion": "6.84",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "174783000.00"
+    },
+    {
+      "serial_no": 13,
+      "investor_name": "WHITEOAK CAPITAL EQUITY TRUST - WHITEOAK CAPITAL EQUITY FUND II",
+      "category": "FPI_OR_OTHER",
+      "shares_allocated": "157143",
+      "pct_anchor_portion": "4.31",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "110000100.00"
+    },
+    {
+      "serial_no": 14,
+      "investor_name": "ASHOKA INDIA EQUITY INVESTMENT TRUST PLC",
+      "category": "FPI_OR_OTHER",
+      "shares_allocated": "71442",
+      "pct_anchor_portion": "1.96",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "50009400.00"
+    },
+    {
+      "serial_no": 15,
+      "investor_name": "BLACKROCK GLOBAL FUNDS - INDIA FUND",
+      "category": "FPI_OR_OTHER",
+      "shares_allocated": "157143",
+      "pct_anchor_portion": "4.31",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "110000100.00"
+    },
+    {
+      "serial_no": 16,
+      "investor_name": "PUBLIC SECTOR PENSION INVESTMENT BOARD - IIFL ASSET MANAGEMENT LIMITED",
+      "category": "FPI_OR_OTHER",
+      "shares_allocated": "157143",
+      "pct_anchor_portion": "4.31",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "110000100.00"
+    },
+    {
+      "serial_no": 17,
+      "investor_name": "ADITYA BIRLA SUN LIFE MUTUAL FUND - ADITYA BIRLA SUN LIFE INFRASTRUCTURE FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "142863",
+      "pct_anchor_portion": "3.92",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "100004100.00"
+    },
+    {
+      "serial_no": 18,
+      "investor_name": "ADITYA BIRLA SUN LIFE MUTUAL FUND - APEX EQUITY LONG-SHORT FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "3570",
+      "pct_anchor_portion": "0.10",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "2499000.00"
+    },
+    {
+      "serial_no": 19,
+      "investor_name": "ADITYA BIRLA SUN LIFE MUTUAL FUND - APEX EQUITY EX-TOP 100 LONG-SHORT FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "3570",
+      "pct_anchor_portion": "0.10",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "2499000.00"
+    },
+    {
+      "serial_no": 20,
+      "investor_name": "ADITYA BIRLA SUN LIFE MUTUAL FUND - APEX HYBRID LONG-SHORT FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "7140",
+      "pct_anchor_portion": "0.20",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "4998000.00"
+    },
+    {
+      "serial_no": 21,
+      "investor_name": "AXIS MUTUAL FUND TRUSTEE LIMITED A/C AXIS MUTUAL FUND A/C AXIS INDIA MANUFACTURING FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "115248",
+      "pct_anchor_portion": "3.16",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "80673600.00"
+    },
+    {
+      "serial_no": 22,
+      "investor_name": "AXIS MUTUAL FUND TRUSTEE LIMITED A/C AXIS MUTUAL FUND A/C AXIS INNOVATION FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "26187",
+      "pct_anchor_portion": "0.72",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "18330900.00"
+    },
+    {
+      "serial_no": 23,
+      "investor_name": "AXIS MUTUAL FUND TRUSTEE LIMITED A/C AXIS MUTUAL FUND A/C AXIS EQUITY SAVINGS FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "15708",
+      "pct_anchor_portion": "0.43",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "10995600.00"
+    },
+    {
+      "serial_no": 24,
+      "investor_name": "ALTIVA HYBRID LONG-SHORT FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "100002",
+      "pct_anchor_portion": "2.74",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "70001400.00"
+    },
+    {
+      "serial_no": 25,
+      "investor_name": "ALTIVA EQUITY EX-TOP 100 LONG- SHORT FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "57141",
+      "pct_anchor_portion": "1.57",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "39998700.00"
+    },
+    {
+      "serial_no": 26,
+      "investor_name": "MIRAE ASSET INFRASTRUCTURE FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "85722",
+      "pct_anchor_portion": "2.35",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "60005400.00"
+    },
+    {
+      "serial_no": 27,
+      "investor_name": "MIRAE ASSET MULTI ASSET ALLOCATION FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "71421",
+      "pct_anchor_portion": "1.96",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "49994700.00"
+    },
+    {
+      "serial_no": 28,
+      "investor_name": "HELIOS INDIA EMERGING STAR FUND",
+      "category": "FPI_OR_OTHER",
+      "shares_allocated": "71463",
+      "pct_anchor_portion": "1.96",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "50024100.00"
+    },
+    {
+      "serial_no": 29,
+      "investor_name": "HELIOS BALANCED ADVANTAGE FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "28560",
+      "pct_anchor_portion": "0.78",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "19992000.00"
+    },
+    {
+      "serial_no": 30,
+      "investor_name": "HELIOS SMALL CAP FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "57120",
+      "pct_anchor_portion": "1.57",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "39984000.00"
+    },
+    {
+      "serial_no": 31,
+      "investor_name": "TITANIUM HYBRID LONG-SHORT FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "71463",
+      "pct_anchor_portion": "1.96",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "50024100.00"
+    },
+    {
+      "serial_no": 32,
+      "investor_name": "CANARA ROBECO MUTUAL FUND A/C CANARA ROBECO VALUE FUND",
+      "category": "DOMESTIC_MF",
+      "shares_allocated": "71442",
+      "pct_anchor_portion": "1.96",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "50009400.00"
+    },
+    {
+      "serial_no": 33,
+      "investor_name": "HDFC LIFE INSURANCE COMPANY LIMITED",
+      "category": "LIFE_INSURER",
+      "shares_allocated": "71484",
+      "pct_anchor_portion": "1.96",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "50038800.00"
+    },
+    {
+      "serial_no": 34,
+      "investor_name": "AXIS MAX LIFE INSURANCE LIMITED A/C - ULGF00217/04/06GRATBALANC104 - GROUP GRATUITY BALANCED FUND",
+      "category": "LIFE_INSURER",
+      "shares_allocated": "10102",
+      "pct_anchor_portion": "0.28",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "7071400.00"
+    },
+    {
+      "serial_no": 35,
+      "investor_name": "AXIS MAX LIFE INSURANCE LTD A/C UAIGF - RISING INDIA MANUFACTURING FUND",
+      "category": "LIFE_INSURER",
+      "shares_allocated": "18766",
+      "pct_anchor_portion": "0.51",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "13136200.00"
+    },
+    {
+      "serial_no": 36,
+      "investor_name": "AXIS MAX LIFE INSURANCE LIMITED A/C - ULIF00625/11/05PENSBALANC104 - PENSION BALANCED FUND",
+      "category": "LIFE_INSURER",
+      "shares_allocated": "3613",
+      "pct_anchor_portion": "0.10",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "2529100.00"
+    },
+    {
+      "serial_no": 37,
+      "investor_name": "AXIS MAX LIFE INSURANCE LIMITED A/C - ULIF00525/11/05PENSGROWTH104 - PENSION GROWTH FUND",
+      "category": "LIFE_INSURER",
+      "shares_allocated": "14429",
+      "pct_anchor_portion": "0.40",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "10100300.00"
+    },
+    {
+      "serial_no": 38,
+      "investor_name": "AXIS MAX LIFE INSURANCE LIMITED PENSION PRESERVER FUND(ULIF01815/02/13PENSPRESER10 4)",
+      "category": "LIFE_INSURER",
+      "shares_allocated": "1439",
+      "pct_anchor_portion": "0.04",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "1007300.00"
+    },
+    {
+      "serial_no": 39,
+      "investor_name": "AXIS MAX LIFE INSURANCE LIMITED A/C - ULIF01425/03/08LIFEDYNOPP104 - DYNAMIC OPPORTUNITIES FUND",
+      "category": "LIFE_INSURER",
+      "shares_allocated": "23093",
+      "pct_anchor_portion": "0.63",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "16165100.00"
+    },
+    {
+      "serial_no": 40,
+      "investor_name": "KOTAK MAHINDRA LIFE INSURANCE COMPANY LTD.",
+      "category": "LIFE_INSURER",
+      "shares_allocated": "71442",
+      "pct_anchor_portion": "1.96",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "50009400.00"
+    },
+    {
+      "serial_no": 41,
+      "investor_name": "TATA AIA LIFE INSURANCE COMPANY LIMITED A/C FLEXI GROWTH FD II (ULIF 074 02/05/24 FG2 110)",
+      "category": "LIFE_INSURER",
+      "shares_allocated": "71442",
+      "pct_anchor_portion": "1.96",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "50009400.00"
+    },
+    {
+      "serial_no": 42,
+      "investor_name": "THE PRUDENTIAL ASSURANCE COMPANY LIMITED",
+      "category": "FPI_OR_OTHER",
+      "shares_allocated": "71463",
+      "pct_anchor_portion": "1.96",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "50024100.00"
+    },
+    {
+      "serial_no": 43,
+      "investor_name": "ALLIANZ GLOBAL INVESTORS FUND - ALLIANZ INDIA EQUITY",
+      "category": "FPI_OR_OTHER",
+      "shares_allocated": "71461",
+      "pct_anchor_portion": "1.96",
+      "allocation_price": "700.00",
+      "amount_allocated_inr": "50022700.00"
+    }
+  ]
+}

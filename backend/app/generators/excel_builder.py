@@ -425,7 +425,7 @@ def generate_excel_workbook(
     f_pe_lo = f"=IF(ISNUMBER(C{r_eps}),IF(C{r_eps}>0,IF(ISNUMBER(D{r_pb}),D{r_pb}/C{r_eps},\"NA\"),\"NOT_APPLICABLE\"),\"BLOCKED\")"
     cell_map["upper_pe_fy26"] = ("IPO Summary", f"C{r_pe}")
     cell_map["lower_pe_fy26"] = ("IPO Summary", f"D{r_pe}")
-    r = _style_row(ws1, r, ["P/E Multiple (FY26 Post-Issue)", "Price Band / Unrounded EPS", f_pe_up, f_pe_lo, "x", "Avoids 78.83x rounded-EPS drift"], [None, None, FMT_MULT, FMT_MULT], zebra=True, bold_cols={1, 3})
+    r = _style_row(ws1, r, ["P/E Multiple (FY26 Post-Issue)", "Price Band / Unrounded EPS", f_pe_up, f_pe_lo, "x", "Unrounded 28-digit Decimal EPS (prevents 2-dp rounding drift)"], [None, None, FMT_MULT, FMT_MULT], zebra=True, bold_cols={1, 3})
 
     r_q1_pe = r
     f_q1_pe = f"=IF(ISNUMBER(E{r_pat}),IF(E{r_pat}>0,IF(ISNUMBER(C{r_pb}),IF(C{r_post_sh}>0,C{r_pb}/((E{r_pat}*10000000)/C{r_post_sh}),\"NA\"),\"NA\"),\"NOT_APPLICABLE\"),\"NOT_APPLICABLE\")"
@@ -455,8 +455,11 @@ def generate_excel_workbook(
     cell_map["ofs_safe_pb_fy26"] = ("IPO Summary", f"C{r_pb_safe}")
     r = _style_row(ws1, r, ["OFS-Safe Price-to-Book (P/B)", "MCap / OFS-Safe Net Worth", f_pb_safe, "-", "x", "Eliminates OFS-in-NW distortion"], [None, None, FMT_MULT], zebra=True, bold_cols={1, 3})
 
-    # Section E: Offer Category Allocation Split
-    r = _write_section_band(ws1, r, 6, "SECTION E: OFFER CATEGORY ALLOCATION SPLIT (SEBI ICDR REGIME)")
+    # Section E: Offer Category Allocation Split (supports SEBI Reg 6(1) 50/15/35 vs Reg 6(2) 75/15/10)
+    issue_route = str(deal_bundle.get("issue_route", "REG_6_1")).strip().upper()
+    if issue_route not in {"REG_6_1", "REG_6_2"}:
+        issue_route = "REG_6_1"
+    r = _write_section_band(ws1, r, 6, f"SECTION E: OFFER CATEGORY ALLOCATION SPLIT (SEBI ICDR {issue_route.replace('_', ' ')})")
     r = _write_table_header(ws1, r, ["Investor Category", "Statutory / RHP % of Net Offer", "Allocated Shares", "Value at Upper Band (₹ Cr)", "Unit", "Basis"])
     if deal_profile == DealProfile.SME.value:
         cat_specs = [
@@ -465,6 +468,15 @@ def generate_excel_workbook(
             ("Non-Institutional Investors (NII)", D("15.00"), f"=ROUND(C{r_net_sh}*0.15,0)", "15% of Net Offer"),
             ("Retail Individual Investors (RII)", D("35.00"), f"=C{r_net_sh}-ROUND(C{r_net_sh}*0.50,0)-ROUND(C{r_net_sh}*0.15,0)", "35% of Net Offer"),
         ]
+    elif issue_route == "REG_6_2":
+        cat_specs = [
+            ("Anchor Investor Portion (60% of QIB)", D("45.00"), f"=ROUNDDOWN(C{r_net_sh}*0.75*0.60,0)", "SEBI Reg 6(2) QIB 75% -> 60% Anchor"),
+            ("Net QIB Portion ex-Anchor (40% of QIB)", D("30.00"), f"=ROUNDDOWN(C{r_net_sh}*0.75,0)-ROUNDDOWN(C{r_net_sh}*0.75*0.60,0)", "Remaining QIB Pool (Reg 6(2))"),
+            ("Non-Institutional Investors (NIB)", D("15.00"), f"=ROUND(C{r_net_sh}*0.15,0)", "15% of Net Offer (Reg 6(2))"),
+            ("Retail Individual Investors (RII)", D("10.00"), f"=C{r_net_sh}-ROUNDDOWN(C{r_net_sh}*0.75,0)-ROUND(C{r_net_sh}*0.15,0)", "10% of Net Offer (Reg 6(2))"),
+        ]
+        if emp_sh_val not in ("Nil", "NOT_FOUND", D("0"), 0):
+            cat_specs.append(("Employee Reservation Portion", D("0.00"), f"=IF(ISNUMBER(C{r_emp_sh}),C{r_emp_sh},0)", "Separate Reservation"))
     else:
         cat_specs = [
             ("Anchor Investor Portion (60% of QIB)", D("30.00"), f"=ROUNDDOWN(C{r_net_sh}*0.50*0.60,0)", "SEBI Reg 6(1) QIB 50% -> 60% Anchor"),
@@ -509,11 +521,11 @@ def generate_excel_workbook(
     )
     ws2.freeze_panes = "B5"
 
-    proposed_bid_cr = D(str(bid_params.get("proposed_bid_cr", "595.00")))
+    proposed_bid_cr = D(str(bid_params.get("proposed_bid_cr", "0.00")))
     treps_rate_pct = D(str(bid_params.get("treps_rate_pct", "6.75")))
     fd_rate_pct = D(str(bid_params.get("fd_rate_pct", "6.75")))
     blocked_days = int(bid_params.get("blocked_days", 3))
-    list_gain_pct = D(str(bid_params.get("expected_listing_gain_pct", "70.71")))
+    list_gain_pct = D(str(bid_params.get("expected_listing_gain_pct", "0.00")))
     sl_pct = D(str(cfg.get("stop_loss_pct", "5")))
 
     r2 = _write_section_band(ws2, r2, 8, "SECTION A: PROPOSED BID SIZING, STOP-LOSS & COST OF FUNDS PARAMETERS")
@@ -615,11 +627,11 @@ def generate_excel_workbook(
     )
     ws3.freeze_panes = "B5"
 
-    paidup_cr = D(str(cfg.get("paidup_capital_and_reserves_cr", "19973")))
-    nw_cr = D(str(cfg.get("networth_cr", "19626.95")))
-    cap_funds_cr = D(str(cfg.get("capital_funds_cr", "21708.57")))
-    ex_eq = D(str(exp_params.get("existing_equity_cr", "16.82")))
-    ex_mb = D(str(exp_params.get("existing_mainboard_pipeline_cr", "2328.84")))
+    paidup_cr = D(str(cfg.get("paidup_capital_and_reserves_cr", "0")))
+    nw_cr = D(str(cfg.get("networth_cr", "0")))
+    cap_funds_cr = D(str(cfg.get("capital_funds_cr", "0")))
+    ex_eq = D(str(exp_params.get("existing_equity_cr", "0")))
+    ex_mb = D(str(exp_params.get("existing_mainboard_pipeline_cr", "0")))
     ex_sme = D(str(exp_params.get("existing_sme_exposure_cr", "0")))
 
     r3 = _write_section_band(ws3, r3, 11, "SECTION A: BANK CAPITAL BASE & EXPOSURE BASELINE (T4 LOCAL PARAMETERS)")
@@ -734,8 +746,8 @@ def generate_excel_workbook(
 
     if anchor is not None and anchor.total_rows > 0:
         r4 = _write_section_band(ws4, r4, 12, "SECTION A: ANCHOR BOOK SUMMARY METRICS (LIVE SUM & CONCENTRATION FORMULAS)")
-        r4 = _write_table_header(ws4, r4, ["Anchor Metric", "Live Formula Result", "Unit", "Methodology / Detail", "Category", "Houses", "Schemes", "Benchmark", "Col9", "Col10", "Col11", "Col12"])
-        # Note: Keep clean 8-col summary then 12-col investor table below
+        r4 = _write_table_header(ws4, r4, ["Anchor Metric", "Live Formula Result", "Unit", "Methodology / Detail", "Category", "Houses", "Schemes", "Benchmark", "", "", "", ""])
+        # Clean 8-col summary band; cols I..L left intentionally blank for alignment with 12-col table below
         r4_sum_start = r4
         # Reserve exact row numbers for summary
         r4_tot_sh_row = r4
@@ -898,6 +910,22 @@ def _find_soffice_binary() -> Optional[str]:
         if Path(candidate).exists():
             return candidate
     return None
+
+
+def estimate_formula_count(deal_bundle: Dict[str, Any]) -> int:
+    """Compute exact live Excel formula count for any deal bundle."""
+    import tempfile as _tf
+
+    with _tf.TemporaryDirectory() as _td:
+        out_p, _ = generate_excel_workbook(deal_bundle, Path(_td) / "count.xlsx")
+        wb = openpyxl.load_workbook(str(out_p), data_only=False)
+        return sum(
+            1
+            for ws in wb.worksheets
+            for row in ws.iter_rows(values_only=True)
+            for v in row
+            if isinstance(v, str) and v.startswith("=")
+        )
 
 
 def verify_excel_with_libreoffice(

@@ -146,11 +146,11 @@ def run_tonbo_pipeline(
 
     c_cme = ConflictEngine.triage_disagreement(
         slot_id="cme_exposure_cr",
-        src_a=cme_res["file_name"],
+        src_a=f"{cme_res['file_name']} · Booked CME Extract",
         tier_a=SourceTier.T4,
         val_a="902.71",
-        src_b="DCM Tentative IPO Pipeline",
-        tier_b=SourceTier.T4,
+        src_b="Tentative DCM Pipeline Working",
+        tier_b=SourceTier.T6,
         val_b="2345.66",
         num_a=cme_res["booked_cme_cr"],
         num_b=D("2345.66"),
@@ -277,6 +277,15 @@ def run_sme_pipeline(
     fp = Path(fixture_path) if fixture_path else DEFAULT_SME_FIXTURE_PATH
     data = json.loads(fp.read_text(encoding="utf-8"), parse_float=Decimal)
     config = PolicyConfig.load(config_path)
+    if "bank_policy_base" in data and isinstance(data["bank_policy_base"], dict):
+        bpb = data["bank_policy_base"]
+        config = PolicyConfig.from_override_capital(
+            base_config=config,
+            policy_id=str(bpb.get("policy_id", "SYNTHETIC_DEMO_SME_POLICY_V2026")),
+            paidup_capital_and_reserves_cr=str(bpb["paidup_capital_and_reserves_cr"]),
+            networth_cr=str(bpb["networth_cr"]),
+            capital_funds_cr=str(bpb["capital_funds_cr"]),
+        )
 
     offer = data["offer_structure"]
     fin = data["financials_cr"]
